@@ -706,7 +706,7 @@ function accountLogin(input) {
 function parseMagnetPayload(parsed) {
   const data = parsed && typeof parsed.data === "object" && parsed.data !== null ? parsed.data : {};
   const state = String(data.state || parsed.state || "").toLowerCase();
-  if (data.need_login || state === "login") {
+  if (data.need_login || parsed.need_login || state === "login") {
     return { login: true };
   }
   if (state === "vip" || state === "pay") {
