@@ -567,6 +567,7 @@ function resolvePlayPage(path) {
   if (String(data.encrypt) === "3") url = resolveEncrypt3(data, r.base, path);
   else url = decodePlayerUrl(data);
   if (!url || url.indexOf("http") !== 0) throw new Error("播放地址解析失败");
+  if (isNoticeUrl(url)) throw new Error("站点返回的是提示视频（解析次数受限），请稍后再试或换其他站源");
   return { url: url, base: r.base };
 }
 
@@ -595,6 +596,13 @@ function lineOrder(vodId, preferredSid) {
 // Cloudflare 线路在国内移动网络下容易超时或返回异常提示视频，优先使用其它线路
 function isUnstableLine(url) {
   return /(^|\/\/)([^\/]*\.)?vimsec\.app(\/|$)/i.test(url);
+}
+
+// 站点解析受限时会返回 15 秒提示视频（notice.libvio.mov/notice.mp4），不能当成正片播放
+function isNoticeUrl(url) {
+  if (!url) return false;
+  if (/\/notice\.(mp4|m3u8)(\?|$)/i.test(url)) return true;
+  return /(^|\/\/)([^\/]*\.)?notice\.libvio\.(mov|com|to|app|me|cc)(\/|$)/i.test(url);
 }
 
 // ---------- 导出 ----------
@@ -673,12 +681,29 @@ module.exports = {
       info = playPathInfo(path);
     }
     if (!info) throw new Error("缺少播放地址");
+    var cacheKey = "play:" + info.vid + "-" + info.sid + "-" + info.ep;
+    // 同一集短时间内重复播放直接复用地址，少消耗站点解析次数
+    try {
+      var saved = host.cacheGet(cacheKey);
+      if (saved) {
+        var cached = JSON.parse(saved);
+        if (cached && cached.url && cached.base && !isNoticeUrl(cached.url)) {
+          return { url: cached.url, referer: cached.base + "/" };
+        }
+      }
+    } catch (e) {}
+    function remember(result) {
+      try {
+        host.cacheSet(cacheKey, JSON.stringify({ url: result.url, base: result.base }), 300);
+      } catch (e) {}
+      return { url: result.url, referer: result.base + "/" };
+    }
     var unstable = null;
     var lastError = null;
     // 1. 先试章节所在线路
     try {
       var primary = resolvePlayPage(path);
-      if (!isUnstableLine(primary.url)) return { url: primary.url, referer: primary.base + "/" };
+      if (!isUnstableLine(primary.url)) return remember(primary);
       unstable = primary;
     } catch (e) {
       lastError = e;
@@ -691,13 +716,13 @@ module.exports = {
       var alt = "/w/" + info.vid + "-" + sid + "-" + info.ep + ".html";
       try {
         var got = resolvePlayPage(alt);
-        if (!isUnstableLine(got.url)) return { url: got.url, referer: got.base + "/" };
+        if (!isUnstableLine(got.url)) return remember(got);
         if (!unstable) unstable = got;
       } catch (e) {
         lastError = e;
       }
     }
-    if (unstable) return { url: unstable.url, referer: unstable.base + "/" };
+    if (unstable) return remember(unstable);
     throw lastError || new Error("播放地址解析失败");
   },
 };
