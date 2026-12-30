@@ -460,6 +460,19 @@ function hasMorePage(body, items, page) {
 }
 
 // 返回第一条线路的分集，同时记录该剧所有在线线路（/w/<vid>-<sid>-<ep>.html 里的 sid）
+// 网盘资源标题（如 视频下载 (夸克)）→ 只留平台名
+function netdiskProviders(body) {
+  var out = [];
+  var re = /<span class="netdisk-provider">([^<]*)<\/span>/g, m;
+  while ((m = re.exec(body))) {
+    var label = m[1].replace(/<[^>]+>/g, "").replace(/^\s+|\s+$/g, "");
+    var pm = label.match(/[（(]([^）)]+)[）)]/);
+    if (pm) label = pm[1];
+    if (label && out.indexOf(label) < 0) out.push(label);
+  }
+  return out;
+}
+
 function parseChapters(body, vodId) {
   var panels = body.split('<div class="playlist-panel');
   for (var i = 1; i < panels.length; i++) {
@@ -636,7 +649,15 @@ module.exports = {
     if (tags.length) drama.tags = tags;
     var totalM = total.match(/(\d+)/);
     if (totalM) drama.totalEpisode = parseInt(totalM[1], 10);
-    return { drama: drama, chapters: parseChapters(body, sourceId) };
+    var chapters = parseChapters(body, sourceId);
+    if (!chapters.length) {
+      var providers = netdiskProviders(body);
+      if (providers.length) {
+        throw new Error("该剧仅提供网盘资源（" + providers.join("、") + "），暂不支持在线播放");
+      }
+      throw new Error("该剧没有可播放的在线分集");
+    }
+    return { drama: drama, chapters: chapters };
   },
 
   resolveMedia: function (task) {

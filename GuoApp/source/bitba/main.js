@@ -477,7 +477,9 @@ function parseTorrents(html, sourceId) {
   const seen = new Set();
   torrentPattern.lastIndex = 0;
   let match;
+  let index = 0;
   while ((match = torrentPattern.exec(listMatch[1])) !== null) {
+    const position = index++;
     const attrs = match[1] || "";
     const body = match[2] || "";
     const btihMatch = attrs.match(torrentBtihPattern);
@@ -485,7 +487,8 @@ function parseTorrents(html, sourceId) {
     if (!btihMatch && !ridMatch) {
       continue;
     }
-    const hash = (btihMatch ? btihMatch[1] : "rid_" + sourceId + "_" + ridMatch[1]).toLowerCase();
+    // 移动站 /down/magnet 用列表序号 n（从 0 开始）定位种子
+    const hash = (btihMatch ? btihMatch[1] : "rid_" + sourceId + "_" + ridMatch[1] + "_" + position).toLowerCase();
     if (seen.has(hash)) {
       continue;
     }
@@ -593,9 +596,6 @@ function accountCookieHeader(userCookie) {
 
 function checkAccountCookie(userCookie) {
   try {
-    if (pcCookie === "") {
-      refreshPcCookie();
-    }
     const response = host.fetch({
       url: pcBaseUrl + "/down/res",
       method: "POST",
@@ -702,61 +702,132 @@ function accountLogin(input) {
   return { loggedIn: true, name: identifier };
 }
 
-// 通过 /down/res 用资源 ID 换磁力（需要登录）
-function fetchTorrentResource(did, rid) {
+// 移动站 POST /down/magnet（did + 列表序号 n）换磁力；桌面 /down/res 仅作兜底
+function parseMagnetPayload(parsed) {
+  const data = parsed && typeof parsed.data === "object" && parsed.data !== null ? parsed.data : {};
+  const state = String(data.state || parsed.state || "").toLowerCase();
+  if (data.need_login || state === "login") {
+    return { login: true };
+  }
+  if (state === "vip" || state === "pay") {
+    return { error: String(data.msg || parsed.msg || "该资源需要 BiT吧会员或 BT 币") };
+  }
+  const magnet = String(data.magnet || parsed.magnet || "").trim();
+  if (magnet.indexOf("magnet:") === 0) {
+    return { magnet };
+  }
+  const url = String(data.url || parsed.url || "").trim();
+  if (/^https?:\/\//i.test(url)) {
+    return { torrentUrl: url };
+  }
+  return { error: String(data.msg || parsed.msg || "未返回可用磁力") };
+}
+
+function parseJsonResponse(response) {
+  const text = typeof response.body === "string" ? response.body : "";
+  try {
+    return JSON.parse(text);
+  } catch (parseFailure) {
+    return null;
+  }
+}
+
+function requestMobileMagnet(did, n, userCookie) {
+  if (cookie === "") {
+    refreshCookie();
+  }
+  const response = host.fetch({
+    url: baseUrl + "/down/magnet",
+    method: "POST",
+    headers: {
+      "User-Agent": userAgent,
+      Referer: baseUrl + "/down/" + did + "/" + n + ".html",
+      Origin: baseUrl,
+      "X-Requested-With": "XMLHttpRequest",
+      Accept: "application/json, text/plain, */*",
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      Cookie: cookie + "; bt_user_id=" + userCookie,
+    },
+    body: "did=" + encodeURIComponent(did) + "&n=" + encodeURIComponent(String(n)) + "&buyable=1",
+    timeoutMs: 15000,
+    limit: 64 * 1024,
+    anyStatus: true,
+  });
+  const text = typeof response.body === "string" ? response.body : "";
+  if (isChallenge(text)) {
+    return { challenge: true };
+  }
+  const data = parseJsonResponse(response);
+  if (!data) {
+    return { error: "BiT吧移动接口返回异常（HTTP " + (response.status || 0) + "）" };
+  }
+  return parseMagnetPayload(data);
+}
+
+function requestPcMagnet(did, rid, userCookie) {
+  const response = host.fetch({
+    url: pcBaseUrl + "/down/res",
+    method: "POST",
+    headers: {
+      "User-Agent": pcUserAgent,
+      Referer: pcBaseUrl + "/down/" + did + "/" + rid + ".html",
+      Origin: pcBaseUrl,
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json, text/plain, */*",
+      Cookie: "bt_user_id=" + userCookie,
+    },
+    body: "did=" + encodeURIComponent(did) + "&hash=" + encodeURIComponent(rid),
+    timeoutMs: 15000,
+    limit: 64 * 1024,
+    anyStatus: true,
+  });
+  const text = typeof response.body === "string" ? response.body : "";
+  const data = parseJsonResponse(response);
+  if (!data) {
+    if (isChallenge(text)) {
+      return { error: "BiT吧要求验证，请稍后重试" };
+    }
+    return { error: "BiT吧返回资源异常（HTTP " + (response.status || 0) + "）" };
+  }
+  return parseMagnetPayload(data);
+}
+
+function fetchTorrentResource(did, rid, n) {
   const account = loadAccount();
   if (account.cookie === "") {
     throw loginRequiredError("BiT吧已改为登录后才能获取磁力，请在模块页登录 BiT吧账号");
   }
-  if (pcCookie === "") {
-    try {
-      refreshPcCookie();
-    } catch (failure) {}
-  }
-  let response;
+  let failure = null;
   try {
-    response = host.fetch({
-      url: pcBaseUrl + "/down/res",
-      method: "POST",
-      headers: {
-        "User-Agent": pcUserAgent,
-        Referer: pcBaseUrl + "/down/" + did + "/" + rid + ".html",
-        Origin: pcBaseUrl,
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json, text/plain, */*",
-        Cookie: accountCookieHeader(account.cookie),
-      },
-      body: "did=" + encodeURIComponent(did) + "&hash=" + encodeURIComponent(rid),
-      timeoutMs: 15000,
-      limit: 64 * 1024,
-      anyStatus: true,
-    });
-  } catch (failure) {
-    throw new Error("BiT吧获取磁力失败：" + (failure.message || "网络错误"));
+    const result = requestMobileMagnet(did, n, account.cookie);
+    if (result.login) {
+      throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
+    }
+    if (result.magnet) return { magnet: result.magnet };
+    if (result.torrentUrl) return { torrentUrl: result.torrentUrl };
+    if (result.error) failure = new Error(result.error);
+  } catch (mobileFailure) {
+    if (mobileFailure && mobileFailure.loginRequired) {
+      throw mobileFailure;
+    }
+    failure = mobileFailure;
   }
-  const text = typeof response.body === "string" ? response.body : "";
-  let data = null;
+  // 移动站不可用时改用桌面接口兜底
   try {
-    data = JSON.parse(text);
-  } catch (parseFailure) {}
-  if (!data) {
-    throw new Error("BiT吧返回资源异常（HTTP " + (response.status || 0) + "）");
+    const result = requestPcMagnet(did, rid, account.cookie);
+    if (result.login) {
+      throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
+    }
+    if (result.magnet) return { magnet: result.magnet };
+    if (result.torrentUrl) return { torrentUrl: result.torrentUrl };
+    if (result.error) failure = new Error(result.error);
+  } catch (pcFailure) {
+    if (pcFailure && pcFailure.loginRequired) {
+      throw pcFailure;
+    }
+    failure = pcFailure;
   }
-  if (data.need_login || data.state === "login") {
-    throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
-  }
-  if (data.state === "vip" || data.state === "pay") {
-    throw new Error(data.msg || "该资源需要 BiT吧会员或 BT 币");
-  }
-  const magnet = String(data.magnet || "").trim();
-  if (magnet.indexOf("magnet:") === 0) {
-    return { magnet };
-  }
-  const url = String(data.url || "").trim();
-  if (/^https?:\/\//i.test(url)) {
-    return { torrentUrl: url };
-  }
-  throw new Error(data.msg || "BiT吧未返回可用磁力");
+  throw new Error("BiT吧获取磁力失败：" + ((failure && failure.message) || "请稍后重试"));
 }
 
 function parseMobileDetail(html, id) {
@@ -837,7 +908,7 @@ module.exports = {
       const rawCache = host.loadState(cacheKey);
       if (rawCache) {
         const parsedCache = JSON.parse(rawCache);
-        if (parsedCache && parsedCache.at && parsedCache.drama && Array.isArray(parsedCache.chapters) && parsedCache.chapters.length > 0) {
+        if (parsedCache && parsedCache.v === 2 && parsedCache.at && parsedCache.drama && Array.isArray(parsedCache.chapters) && parsedCache.chapters.length > 0) {
           cached = parsedCache;
           if (Date.now() - parsedCache.at < pcDetailCacheMs) {
             return { drama: parsedCache.drama, chapters: parsedCache.chapters };
@@ -853,7 +924,7 @@ module.exports = {
       const parsed = parseMobileDetail(html, id);
       if (parsed.chapters.length > 0) {
         try {
-          host.saveState(cacheKey, JSON.stringify({ at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
+          host.saveState(cacheKey, JSON.stringify({ v: 2, at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
         } catch (saveFailure) {}
         return parsed;
       }
@@ -869,7 +940,7 @@ module.exports = {
       const parsed = parsePcDetail(pcHtml, id);
       if (parsed.chapters.length > 0) {
         try {
-          host.saveState(cacheKey, JSON.stringify({ at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
+          host.saveState(cacheKey, JSON.stringify({ v: 2, at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
         } catch (saveFailure) {}
         return parsed;
       }
@@ -882,9 +953,15 @@ module.exports = {
   resolveMedia(task) {
     const chapter = task && task.chapter ? task.chapter : {};
     const raw = String(chapter.videoUrl || "").trim();
-    const ridMatch = raw.match(/^rid_(\d+)_([0-9a-fA-F]{40})$/i);
+    const ridMatch = raw.match(/^rid_(\d+)_([0-9a-fA-F]{40})(?:_(\d+))?$/i);
     if (ridMatch) {
-      return fetchTorrentResource(ridMatch[1], ridMatch[2].toLowerCase());
+      let n = ridMatch[3];
+      if (n === undefined) {
+        // 旧缓存没有序号时用集数推算（列表从 0 开始）
+        const episode = parseInt(chapter.currentEpisode, 10);
+        n = episode > 0 ? episode - 1 : 0;
+      }
+      return fetchTorrentResource(ridMatch[1], ridMatch[2].toLowerCase(), parseInt(n, 10));
     }
     let hash = raw.toLowerCase();
     if (!/^[0-9a-f]{40}$/.test(hash)) {
