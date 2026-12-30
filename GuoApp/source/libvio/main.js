@@ -517,39 +517,6 @@ function decodePlayerUrl(d) {
   return u;
 }
 
-// 用一小段 Range 请求确认地址是正片（能返回正常大小的视频），而不是 15 秒提示视频
-function playableVideo(url, base) {
-  try {
-    var resp = host.fetch({
-      url: url,
-      headers: {
-        "User-Agent": UA,
-        "Referer": base + "/",
-        "Range": "bytes=0-1",
-      },
-      timeoutMs: 10000,
-      anyStatus: true,
-    });
-    var status = resp.status || 0;
-    if (status !== 200 && status !== 206) return false;
-    var headers = resp.headers || {};
-    var type = (headerValues(headers, "content-type")[0] || "").toLowerCase();
-    if (type && type.indexOf("video") < 0 && type.indexOf("octet-stream") < 0) return false;
-    var total = 0;
-    var range = headerValues(headers, "content-range")[0] || "";
-    var rm = range.match(/\/(\d+)/);
-    if (rm) total = parseInt(rm[1], 10);
-    if (!total) {
-      var length = headerValues(headers, "content-length")[0] || "";
-      if (/^\d+$/.test(length)) total = parseInt(length, 10);
-    }
-    if (total > 0 && total < 20 * 1024 * 1024) return false;
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 // encrypt = 3：播放页只给加密串，真正地址要经 yd 播放器页 + parse.php 换取
 function resolveEncrypt3(data, base, playPath) {
   var query = "url=" + encodeURIComponent(data.url || "") +
@@ -568,26 +535,29 @@ function resolveEncrypt3(data, base, playPath) {
   } catch (e) {
     throw new Error("播放器配置解析失败");
   }
-  // yd 配置里已经直接给出正片地址，先验证能否直连；能直连就不走 parse 接口（该接口限流时会返回提示视频）
+  // yd 配置里已直接给出正片地址时优先使用，不再走会限流的 parse 接口
   var direct = cfg.rawUrl || data.url || "";
-  if (direct && direct.indexOf("http") === 0 && !isNoticeUrl(direct) && playableVideo(direct, base)) {
+  if (direct.indexOf("http") === 0 && !isNoticeUrl(direct)) {
     return direct;
   }
   var parsePath = cfg.parseUrl || "";
   if (!parsePath) throw new Error("播放解析参数缺失");
   var parseUrl = parsePath.indexOf("http") === 0 ? parsePath : base + parsePath;
-  var payload = JSON.stringify({ url: cfg.rawUrl || data.url || "", ep: cfg.ep || "direct" });
+  var payload = JSON.stringify({ url: direct, ep: cfg.ep || "direct" });
   var res = postJson(parseUrl, base, joinCookies(loadCookies(base)), payload, base + ydPath);
-  if (res.status !== 200) throw new Error("播放地址解析失败（HTTP " + (res.status || 0) + "）");
-  var parsed;
+  var parsed = null;
   try {
     parsed = JSON.parse(res.body);
-  } catch (e) {
-    throw new Error("播放地址解析返回异常");
-  }
+  } catch (e) {}
+  // 站点有时在返回 403 挑战头的同时仍附带合法 JSON，只要正片地址有效就采用
   if (parsed && parsed.fatal) throw new Error(parsed.msg || "播放地址解析失败");
-  if (parsed && parsed.url) return parsed.url;
-  throw new Error((parsed && parsed.msg) || "播放地址解析失败");
+  if (parsed && parsed.url && parsed.url.indexOf("http") === 0 && !isNoticeUrl(parsed.url)) {
+    return parsed.url;
+  }
+  if (isNoticeUrl(parsed && parsed.url)) {
+    throw new Error("站点返回的是提示视频（解析次数受限），请稍后再试或换其他站源");
+  }
+  throw new Error("播放地址解析失败（HTTP " + (res.status || 0) + "）");
 }
 
 // 解析单条线路的播放页，返回 { url, base }
@@ -738,20 +708,18 @@ module.exports = {
     }
     var unstable = null;
     var lastError = null;
-    // 1. 先试章节所在线路
+    // 1. 先试章节所在线路（提示视频已在 resolvePlayPage 内拦截）
     try {
-      var primary = resolvePlayPage(path);
-      if (!isUnstableLine(primary.url)) return remember(primary);
-      unstable = primary;
+      return remember(resolvePlayPage(path));
     } catch (e) {
       lastError = e;
     }
-    // 2. 失败或不稳定时，再依次尝试其它线路
+    // 2. 主线路失败时再依次尝试其它线路，优先非 Cloudflare 线路
     var sids = lineOrder(info.vid, info.sid);
-    for (var i = 0; i < sids.length; i++) {
-      var sid = sids[i];
-      if (sid === info.sid) continue;
-      var alt = "/w/" + info.vid + "-" + sid + "-" + info.ep + ".html";
+    var ordered = sids.filter(function (sid) { return sid !== info.sid; });
+    ordered.sort(function (a, b) { return (a === "1" ? 1 : 0) - (b === "1" ? 1 : 0); });
+    for (var i = 0; i < ordered.length; i++) {
+      var alt = "/w/" + info.vid + "-" + ordered[i] + "-" + info.ep + ".html";
       try {
         var got = resolvePlayPage(alt);
         if (!isUnstableLine(got.url)) return remember(got);
