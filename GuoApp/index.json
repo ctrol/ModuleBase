@@ -242,6 +242,21 @@
       }
     },
     {
+      "id": "libvio",
+      "name": "LIBVIO",
+      "version": "1.0.2",
+      "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证并从发布页更新域名",
+      "api": 2,
+      "adult": false,
+      "repo": "ctrol/ModuleBase",
+      "tag": "main",
+      "path": "GuoApp/source/libvio",
+      "sha256": {
+        "manifest.json": "ffb279f5b8bf518efccc757e0498fce4e1451042033046e9c67d96eb05aa02a9",
+        "main.js": "b5827ae1b3eac2715331fd0d395918cacbbe362f65af82ad3743a90f7865bd80"
+      }
+    },
+    {
       "id": "missav",
       "name": "MissAV",
       "version": "1.0.2",
