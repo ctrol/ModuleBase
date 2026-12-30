@@ -60,6 +60,10 @@ const torrentNamePattern = /<a[^>]*class="torrent-name"[^>]*>([\s\S]*?)<\/a>/i;
 const torrentSizePattern = /<span class="torrent-size">([\s\S]*?)<\/span>/i;
 const torrentResPattern = /data-res="([^"]*)"/i;
 const torrentHashPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const torrentDatePattern = /data-date="(\d{8})"/i;
+const torrentSeedPattern = /data-seed="(\d+)"/i;
+const torrentSubPattern = /data-sub="([^"]*)"/i;
+const torrentLeechPattern = /下载中[:：]?\s*(\d+)/;
 const nextPagePattern = /<a[^>]*href="[^"]*"[^>]*>\s*下一页\s*<\/a>/i;
 const tagPattern = /<[^>]+>/g;
 const namedEntities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&#39;": "'", "&nbsp;": " " };
@@ -262,6 +266,30 @@ function parseDramaPage(html, page) {
   return { items, hasMore, warning: "" };
 }
 
+function formatResolution(attrs, title) {
+  const raw = clean((attrs.match(torrentResPattern) || ["", ""])[1]).toLowerCase();
+  if (raw !== "") {
+    if (raw === "4k" || raw === "2160" || raw === "2160p") {
+      return "4K";
+    }
+    return /^\d+$/.test(raw) ? raw.toUpperCase() + "P" : raw.toUpperCase();
+  }
+  const match = String(title || "").match(/(?:^|[^a-z0-9])(2160p|1080p|720p|480p|360p|4k)(?:[^a-z0-9]|$)/i);
+  if (!match) {
+    return "";
+  }
+  const value = match[1].toLowerCase();
+  return value === "4k" ? "4K" : value.toUpperCase();
+}
+
+function formatListedAt(rawDate) {
+  const value = String(rawDate || "").trim();
+  if (!/^\d{8}$/.test(value)) {
+    return "";
+  }
+  return value.slice(0, 4) + "/" + value.slice(4, 6) + "/" + value.slice(6, 8);
+}
+
 function parseTorrents(html, sourceId) {
   const listMatch = html.match(torrentListPattern);
   if (!listMatch) {
@@ -290,14 +318,37 @@ function parseTorrents(html, sourceId) {
     const size = clean(sizeMatch ? sizeMatch[1] : "");
     const res = clean(resMatch ? resMatch[1] : "");
     const title = name || (res ? res + " " : "") + size || "种子";
-    chapters.push({
+    const seedMatch = attrs.match(torrentSeedPattern);
+    const leechMatch = body.match(torrentLeechPattern);
+    const dateMatch = attrs.match(torrentDatePattern);
+    const subMatch = attrs.match(torrentSubPattern);
+    const resolution = formatResolution(attrs, name);
+    const listedAt = formatListedAt(dateMatch ? dateMatch[1] : "");
+    const tags = subMatch && subMatch[1] === "1" ? ["中字"] : [];
+    const chapter = {
       id: host.chapterId(sourceId, hash),
       source: host.source,
-      title: truncate(title, 90),
+      title,
       videoUrl: hash,
       currentEpisode: chapters.length + 1,
       mediaSize: parseSize(size),
-    });
+    };
+    if (resolution !== "") {
+      chapter.resolution = resolution;
+    }
+    if (seedMatch) {
+      chapter.seeders = parseInt(seedMatch[1], 10);
+    }
+    if (leechMatch) {
+      chapter.leechers = parseInt(leechMatch[1], 10);
+    }
+    if (listedAt !== "") {
+      chapter.listedAt = listedAt;
+    }
+    if (tags.length > 0) {
+      chapter.tags = tags;
+    }
+    chapters.push(chapter);
   }
   return chapters;
 }
