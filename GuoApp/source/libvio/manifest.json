@@ -1,8 +1,8 @@
 {
   "id": "libvio",
   "name": "LIBVIO",
-  "version": "1.0.2",
-  "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证并从发布页更新域名",
+  "version": "1.0.3",
+  "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新",
   "runtime": "js",
   "api": 2,
   "adult": false,
@@ -18,7 +18,9 @@
     "libfabu.com",
     "libviogroup.github.io"
   ],
-  "capabilities": ["search"],
+  "capabilities": [
+    "search"
+  ],
   "baseUrl": "https://www.libvio.to",
   "noHostRotation": false
 }

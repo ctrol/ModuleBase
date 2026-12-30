@@ -62,7 +62,8 @@ const torrentPattern = /<li([^>]*)>([\s\S]*?)<\/li>/gi;
 const torrentNamePattern = /<a[^>]*class="torrent-name"[^>]*>([\s\S]*?)<\/a>/i;
 const torrentSizePattern = /<span class="torrent-size">([\s\S]*?)<\/span>/i;
 const torrentResPattern = /data-res="([^"]*)"/i;
-const torrentHashPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const torrentBtihPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const torrentRidPattern = /data-rid="([0-9a-fA-F]{40})"/i;
 const torrentDatePattern = /data-date="(\d{8})"/i;
 const torrentSeedPattern = /data-seed="(\d+)"/i;
 const torrentSubPattern = /data-sub="([^"]*)"/i;
@@ -179,7 +180,7 @@ function openPage(url) {
       lastError = failure;
       const status = failure && failure.status;
       const body = failure && typeof failure.body === "string" ? failure.body : "";
-      if (attempt < 2 && (status === 429 || status === 403 || isChallenge(body) || cookie === "")) {
+      if (attempt < 2 && status !== 429 && (status === 403 || isChallenge(body) || cookie === "")) {
         refreshCookie();
         continue;
       }
@@ -360,7 +361,8 @@ const pcTorrentListPattern = /<ul class="torrent-list"[^>]*>([\s\S]*?)<\/ul>/i;
 const pcTorrentPattern = /<li([^>]*)>([\s\S]*?)<\/li>/gi;
 const pcTorrentNamePattern = /<a[^>]*href="[^"]*\/down\/[^"]*"[^>]*title="([^"]*)"/i;
 const pcTorrentSizePattern = /<b>\s*([\d.]+\s*(?:TB|GB|MB|KB|B))\s*<\/b>/i;
-const pcTorrentHashPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const pcTorrentBtihPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const pcTorrentRidPattern = /data-rid="([0-9a-fA-F]{40})"/i;
 const pcTorrentDatePattern = /data-date="(\d{8})"/i;
 const pcTorrentResPattern = /data-res="([^"]*)"/i;
 const pcTorrentSubPattern = /data-sub="([^"]*)"/i;
@@ -378,11 +380,12 @@ function parsePcTorrents(html, sourceId) {
   while ((match = pcTorrentPattern.exec(listMatch[1])) !== null) {
     const attrs = match[1] || "";
     const body = match[2] || "";
-    const hashMatch = attrs.match(pcTorrentHashPattern);
-    if (!hashMatch) {
+    const btihMatch = attrs.match(pcTorrentBtihPattern);
+    const ridMatch = attrs.match(pcTorrentRidPattern);
+    if (!btihMatch && !ridMatch) {
       continue;
     }
-    const hash = hashMatch[1].toLowerCase();
+    const hash = (btihMatch ? btihMatch[1] : "rid_" + sourceId + "_" + ridMatch[1]).toLowerCase();
     if (seen.has(hash)) {
       continue;
     }
@@ -477,11 +480,12 @@ function parseTorrents(html, sourceId) {
   while ((match = torrentPattern.exec(listMatch[1])) !== null) {
     const attrs = match[1] || "";
     const body = match[2] || "";
-    const hashMatch = attrs.match(torrentHashPattern);
-    if (!hashMatch) {
+    const btihMatch = attrs.match(torrentBtihPattern);
+    const ridMatch = attrs.match(torrentRidPattern);
+    if (!btihMatch && !ridMatch) {
       continue;
     }
-    const hash = hashMatch[1].toLowerCase();
+    const hash = (btihMatch ? btihMatch[1] : "rid_" + sourceId + "_" + ridMatch[1]).toLowerCase();
     if (seen.has(hash)) {
       continue;
     }
@@ -526,6 +530,269 @@ function parseTorrents(html, sourceId) {
     chapters.push(chapter);
   }
   return chapters;
+}
+
+// ---------- 账号与磁力获取（BiT吧新流程：登录后 /down/res 换磁力） ----------
+
+const accountStateKey = "account";
+
+function loadAccount() {
+  try {
+    const raw = host.loadState(accountStateKey);
+    if (raw) {
+      const value = JSON.parse(raw);
+      if (value && typeof value.cookie === "string" && value.cookie !== "") {
+        return { cookie: value.cookie, name: typeof value.name === "string" ? value.name : "" };
+      }
+    }
+  } catch (failure) {}
+  return { cookie: "", name: "" };
+}
+
+function saveAccount(account) {
+  host.saveState(accountStateKey, JSON.stringify(account));
+}
+
+function loginRequiredError(message) {
+  const failure = new Error(message);
+  failure.loginRequired = true;
+  return failure;
+}
+
+function responseCookie(headers, name) {
+  const target = name.toLowerCase();
+  const values = headerValues(headers, "set-cookie");
+  for (const value of values) {
+    const first = String(value).split(";")[0];
+    const index = first.indexOf("=");
+    if (index <= 0) {
+      continue;
+    }
+    if (first.slice(0, index).trim().toLowerCase() === target) {
+      return first.slice(index + 1).trim();
+    }
+  }
+  return "";
+}
+
+function normalizeCookieInput(raw) {
+  const value = String(raw || "").trim();
+  if (value === "") {
+    return "";
+  }
+  const match = value.match(/bt_user_id=([^;\s]+)/i);
+  if (match) {
+    return match[1];
+  }
+  return value.replace(/^["']|["']$/g, "");
+}
+
+function accountCookieHeader(userCookie) {
+  return (pcCookie ? pcCookie + "; " : "") + "bt_user_id=" + userCookie;
+}
+
+function checkAccountCookie(userCookie) {
+  try {
+    if (pcCookie === "") {
+      refreshPcCookie();
+    }
+    const response = host.fetch({
+      url: pcBaseUrl + "/down/res",
+      method: "POST",
+      headers: {
+        "User-Agent": pcUserAgent,
+        Referer: pcBaseUrl + "/",
+        Origin: pcBaseUrl,
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json, text/plain, */*",
+        Cookie: accountCookieHeader(userCookie),
+      },
+      body: "did=1&hash=" + "0".repeat(40),
+      timeoutMs: 12000,
+      limit: 16 * 1024,
+      anyStatus: true,
+    });
+    const text = typeof response.body === "string" ? response.body : "";
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (parseFailure) {}
+    if (!data) {
+      return false;
+    }
+    if (data.need_login || data.state === "login") {
+      return false;
+    }
+    return true;
+  } catch (failure) {
+    return false;
+  }
+}
+
+function accountStatus() {
+  const account = loadAccount();
+  if (account.cookie !== "") {
+    return { loggedIn: true, name: account.name || "BiT吧用户" };
+  }
+  return {
+    loggedIn: false,
+    name: "",
+    hint: "BiT吧已改为登录后才能获取磁力。可填写 BiT吧账号密码登录，或在浏览器登录后粘贴 bt_user_id Cookie。",
+    registerUrl: pcBaseUrl + "/user/register",
+    fields: [
+      { key: "identifier", label: "邮箱或手机号", type: "text", required: false, maxLength: 128 },
+      { key: "password", label: "密码", type: "password", required: false, maxLength: 128 },
+      { key: "cookie", label: "或 bt_user_id Cookie", type: "password", required: false, maxLength: 512 },
+    ],
+  };
+}
+
+function accountLogin(input) {
+  const cookieValue = normalizeCookieInput(input.cookie);
+  if (cookieValue !== "") {
+    if (cookieValue.length > 512) {
+      throw new Error("Cookie 内容过长");
+    }
+    if (!checkAccountCookie(cookieValue)) {
+      throw new Error("bt_user_id Cookie 无效或已过期，请重新复制");
+    }
+    const name = String(input.identifier || "").trim() || "BiT吧用户";
+    host.exclusive(() => saveAccount({ cookie: cookieValue, name }));
+    return { loggedIn: true, name };
+  }
+  const identifier = String(input.identifier || "").trim();
+  const password = String(input.password || "");
+  if (identifier === "") {
+    throw new Error("请输入 BiT吧邮箱或手机号");
+  }
+  if (password === "") {
+    throw new Error("请输入 BiT吧密码");
+  }
+  const response = host.fetch({
+    url: pcBaseUrl + "/user/login_do",
+    method: "POST",
+    headers: {
+      "User-Agent": pcUserAgent,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/plain, */*",
+      Referer: pcBaseUrl + "/user/login",
+      Origin: pcBaseUrl,
+    },
+    body: JSON.stringify({ email_mobile: identifier, password, remember: true, cid: "", captcha: "" }),
+    timeoutMs: 15000,
+    limit: 64 * 1024,
+    anyStatus: true,
+  });
+  const text = typeof response.body === "string" ? response.body : "";
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch (parseFailure) {}
+  if (!data) {
+    throw new Error("BiT吧登录返回异常（HTTP " + (response.status || 0) + "）");
+  }
+  const userCookie = responseCookie(response.headers, "bt_user_id");
+  if (!data.success || userCookie === "") {
+    if (data.captcha) {
+      throw new Error("BiT吧登录需要图形验证码：请在浏览器登录后，把 bt_user_id Cookie 填到模块登录框");
+    }
+    throw new Error(data.message || "BiT吧登录失败");
+  }
+  host.exclusive(() => saveAccount({ cookie: userCookie, name: identifier }));
+  return { loggedIn: true, name: identifier };
+}
+
+// 通过 /down/res 用资源 ID 换磁力（需要登录）
+function fetchTorrentResource(did, rid) {
+  const account = loadAccount();
+  if (account.cookie === "") {
+    throw loginRequiredError("BiT吧已改为登录后才能获取磁力，请在模块页登录 BiT吧账号");
+  }
+  if (pcCookie === "") {
+    try {
+      refreshPcCookie();
+    } catch (failure) {}
+  }
+  let response;
+  try {
+    response = host.fetch({
+      url: pcBaseUrl + "/down/res",
+      method: "POST",
+      headers: {
+        "User-Agent": pcUserAgent,
+        Referer: pcBaseUrl + "/down/" + did + "/" + rid + ".html",
+        Origin: pcBaseUrl,
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json, text/plain, */*",
+        Cookie: accountCookieHeader(account.cookie),
+      },
+      body: "did=" + encodeURIComponent(did) + "&hash=" + encodeURIComponent(rid),
+      timeoutMs: 15000,
+      limit: 64 * 1024,
+      anyStatus: true,
+    });
+  } catch (failure) {
+    throw new Error("BiT吧获取磁力失败：" + (failure.message || "网络错误"));
+  }
+  const text = typeof response.body === "string" ? response.body : "";
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch (parseFailure) {}
+  if (!data) {
+    throw new Error("BiT吧返回资源异常（HTTP " + (response.status || 0) + "）");
+  }
+  if (data.need_login || data.state === "login") {
+    throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
+  }
+  if (data.state === "vip" || data.state === "pay") {
+    throw new Error(data.msg || "该资源需要 BiT吧会员或 BT 币");
+  }
+  const magnet = String(data.magnet || "").trim();
+  if (magnet.indexOf("magnet:") === 0) {
+    return { magnet };
+  }
+  const url = String(data.url || "").trim();
+  if (/^https?:\/\//i.test(url)) {
+    return { torrentUrl: url };
+  }
+  throw new Error(data.msg || "BiT吧未返回可用磁力");
+}
+
+function parseMobileDetail(html, id) {
+  const title = clean((html.match(detailTitlePattern) || ["", ""])[1]) ||
+    clean((html.match(titleTagPattern) || ["", ""])[1]).replace(/\s*-\s*BiT吧\s*$/, "");
+  const cover = fixUrl((html.match(detailCoverPattern) || ["", ""])[1]);
+  const info = [];
+  let infoMatch;
+  detailInfoPattern.lastIndex = 0;
+  while ((infoMatch = detailInfoPattern.exec(html)) !== null) {
+    const label = clean(infoMatch[1]);
+    const value = clean(infoMatch[2]);
+    if (label !== "" && value !== "" && label !== "评分" && label !== "我的评分" && label !== "网友评分") {
+      info.push(label + "：" + value);
+    }
+  }
+  const score = clean((html.match(detailScorePattern) || ["", ""])[1]);
+  const introRaw = (html.match(introPattern) || ["", ""])[1];
+  const intro = clean(introRaw).replace(/^暂无简介。?$/, "");
+  const desc = intro || info.join("；");
+  const chapters = parseTorrents(html, id);
+  return {
+    drama: {
+      id: host.dramaId(id),
+      source: host.source,
+      sourceId: id,
+      title: title || "未命名",
+      name: title || "未命名",
+      cover,
+      desc,
+      intro: desc,
+      score,
+      totalEpisode: chapters.length,
+    },
+    chapters,
+  };
 }
 
 module.exports = {
@@ -580,7 +847,23 @@ module.exports = {
     } catch (cacheFailure) {
       cached = null;
     }
-    let mobileError = null;
+    let mobileFailure = null;
+    try {
+      const html = openPage(baseUrl + "/bt/" + id + ".html");
+      const parsed = parseMobileDetail(html, id);
+      if (parsed.chapters.length > 0) {
+        try {
+          host.saveState(cacheKey, JSON.stringify({ at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
+        } catch (saveFailure) {}
+        return parsed;
+      }
+      mobileFailure = new Error("BiT吧没有解析到种子列表");
+    } catch (failure) {
+      mobileFailure = failure;
+    }
+    if (cached) {
+      return { drama: cached.drama, chapters: cached.chapters };
+    }
     try {
       const pcHtml = openPcPage(pcBaseUrl + "/bt/" + id + ".html");
       const parsed = parsePcDetail(pcHtml, id);
@@ -591,58 +874,19 @@ module.exports = {
         return parsed;
       }
     } catch (failure) {
-      mobileError = failure;
+      throw mobileFailure || failure;
     }
-    if (cached) {
-      return { drama: cached.drama, chapters: cached.chapters };
-    }
-    let html = "";
-    try {
-      html = openPage(baseUrl + "/bt/" + id + ".html");
-    } catch (failure) {
-      throw mobileError || failure;
-    }
-    const title = clean((html.match(detailTitlePattern) || ["", ""])[1]) ||
-      clean((html.match(titleTagPattern) || ["", ""])[1]).replace(/\s*-\s*BiT吧\s*$/, "");
-    const cover = fixUrl((html.match(detailCoverPattern) || ["", ""])[1]);
-    const info = [];
-    let infoMatch;
-    detailInfoPattern.lastIndex = 0;
-    while ((infoMatch = detailInfoPattern.exec(html)) !== null) {
-      const label = clean(infoMatch[1]);
-      const value = clean(infoMatch[2]);
-      if (label !== "" && value !== "" && label !== "评分" && label !== "我的评分" && label !== "网友评分") {
-        info.push(label + "：" + value);
-      }
-    }
-    const score = clean((html.match(detailScorePattern) || ["", ""])[1]);
-    const introRaw = (html.match(introPattern) || ["", ""])[1];
-    const intro = clean(introRaw).replace(/^暂无简介。?$/, "");
-    const desc = intro || info.join("；");
-    const chapters = parseTorrents(html, id);
-    if (chapters.length === 0 && mobileError) {
-      throw mobileError;
-    }
-    return {
-      drama: {
-        id: host.dramaId(id),
-        source: host.source,
-        sourceId: id,
-        title: title || "未命名",
-        name: title || "未命名",
-        cover,
-        desc,
-        intro: desc,
-        score,
-        totalEpisode: chapters.length,
-      },
-      chapters,
-    };
+    throw mobileFailure || new Error("BiT吧没有解析到种子列表");
   },
 
   resolveMedia(task) {
     const chapter = task && task.chapter ? task.chapter : {};
-    let hash = String(chapter.videoUrl || "").trim().toLowerCase();
+    const raw = String(chapter.videoUrl || "").trim();
+    const ridMatch = raw.match(/^rid_(\d+)_([0-9a-fA-F]{40})$/i);
+    if (ridMatch) {
+      return fetchTorrentResource(ridMatch[1], ridMatch[2].toLowerCase());
+    }
+    let hash = raw.toLowerCase();
     if (!/^[0-9a-f]{40}$/.test(hash)) {
       const id = String(chapter.id || "");
       const match = id.match(/([0-9a-fA-F]{40})$/);
@@ -654,5 +898,20 @@ module.exports = {
     return {
       magnet: "magnet:?xt=urn:btih:" + hash,
     };
+  },
+
+  account(command, input) {
+    const value = input && typeof input === "object" ? input : {};
+    switch (command) {
+      case "":
+        return accountStatus();
+      case "login":
+        return accountLogin(value);
+      case "logout":
+        host.exclusive(() => saveAccount({ cookie: "", name: "" }));
+        return { loggedIn: false, name: "" };
+      default:
+        throw new Error("不支持的账号操作");
+    }
   },
 };

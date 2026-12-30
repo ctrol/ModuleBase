@@ -459,27 +459,36 @@ function hasMorePage(body, items, page) {
   return items.length > 0 && body.indexOf("下一页") >= 0;
 }
 
-// 取第一条可在线播放的线路，跳过夸克/迅雷等网盘面板
+// 返回第一条线路的分集，同时记录该剧所有在线线路（/w/<vid>-<sid>-<ep>.html 里的 sid）
 function parseChapters(body, vodId) {
   var panels = body.split('<div class="playlist-panel');
   for (var i = 1; i < panels.length; i++) {
     var seg = panels[i];
     if (seg.indexOf("stui-content__playlist") < 0) continue;
-    var ul = seg.match(/<ul class="stui-content__playlist clearfix">([\s\S]*?)<\/ul>/);
-    if (!ul) continue;
+    var lists = seg.match(/<ul class="stui-content__playlist clearfix">([\s\S]*?)<\/ul>/g) || [];
+    if (!lists.length) continue;
     var chapters = [];
-    var re = /<a href="\/w\/(\d+)-(\d+)-(\d+)\.html"[^>]*>([^<]*)<\/a>/g, m;
-    while ((m = re.exec(ul[1]))) {
-      var vid = m[1], from = m[2], ep = m[3], title = m[4];
-      chapters.push({
-        id: host.chapterId(vid, from + "-" + ep),
-        source: host.source,
-        title: title,
-        currentEpisode: ep,
-        videoUrl: "/w/" + vid + "-" + from + "-" + ep + ".html",
-      });
+    var sids = [];
+    for (var j = 0; j < lists.length; j++) {
+      var re = /<a href="\/w\/(\d+)-(\d+)-(\d+)\.html"[^>]*>([^<]*)<\/a>/g, m;
+      while ((m = re.exec(lists[j]))) {
+        var vid = m[1], from = m[2], ep = m[3], title = m[4];
+        if (sids.indexOf(from) < 0) sids.push(from);
+        if (j > 0) continue;
+        chapters.push({
+          id: host.chapterId(vid, from + "-" + ep),
+          source: host.source,
+          title: title,
+          currentEpisode: ep,
+          videoUrl: "/w/" + vid + "-" + from + "-" + ep + ".html",
+        });
+      }
     }
-    if (chapters.length) return chapters;
+    if (chapters.length) {
+      sids.sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+      host.cacheSet("lines:" + vodId, JSON.stringify(sids), 86400000);
+      return chapters;
+    }
   }
   return [];
 }
@@ -525,8 +534,54 @@ function resolveEncrypt3(data, base, playPath) {
   } catch (e) {
     throw new Error("播放地址解析返回异常");
   }
+  if (parsed && parsed.fatal) throw new Error(parsed.msg || "播放地址解析失败");
   if (parsed && parsed.url) return parsed.url;
   throw new Error((parsed && parsed.msg) || "播放地址解析失败");
+}
+
+// 解析单条线路的播放页，返回 { url, base }
+function resolvePlayPage(path) {
+  var r = fetchPage(path);
+  var pm = r.body.match(/var player_aaaa=(\{[\s\S]*?\})/);
+  if (!pm) throw new Error("未找到播放地址，该集可能是网盘资源");
+  var data;
+  try {
+    data = JSON.parse(pm[1]);
+  } catch (e) {
+    throw new Error("播放参数解析失败");
+  }
+  var url;
+  if (String(data.encrypt) === "3") url = resolveEncrypt3(data, r.base, path);
+  else url = decodePlayerUrl(data);
+  if (!url || url.indexOf("http") !== 0) throw new Error("播放地址解析失败");
+  return { url: url, base: r.base };
+}
+
+function playPathInfo(path) {
+  var m = String(path || "").match(/\/w\/(\d+)-(\d+)-(\d+)\.html/);
+  return m ? { vid: m[1], sid: m[2], ep: m[3] } : null;
+}
+
+function lineOrder(vodId, preferredSid) {
+  var out = [];
+  try {
+    var raw = host.cacheGet("lines:" + vodId);
+    if (raw) {
+      var list = JSON.parse(raw);
+      for (var i = 0; i < list.length; i++) {
+        if (out.indexOf(String(list[i])) < 0) out.push(String(list[i]));
+      }
+    }
+  } catch (e) {}
+  if (preferredSid !== "" && out.indexOf(String(preferredSid)) < 0) out.push(String(preferredSid));
+  if (!out.length) out = ["1", "2", "3"];
+  out.sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+  return out;
+}
+
+// Cloudflare 线路在国内移动网络下容易超时或返回异常提示视频，优先使用其它线路
+function isUnstableLine(url) {
+  return /(^|\/\/)([^\/]*\.)?vimsec\.app(\/|$)/i.test(url);
 }
 
 // ---------- 导出 ----------
@@ -587,21 +642,41 @@ module.exports = {
   resolveMedia: function (task) {
     var ch = task.chapter || {};
     var path = ch.videoUrl;
-    if (!path) {
+    var info = playPathInfo(path);
+    if (!info) {
       var parts = (ch.id || "").split(":");
       var key = parts[parts.length - 1] || "";
       var vodId = parts[parts.length - 2] || "";
       if (!vodId || !key) throw new Error("缺少播放地址");
       path = "/w/" + vodId + "-" + key + ".html";
+      info = playPathInfo(path);
     }
-    var r = fetchPage(path);
-    var pm = r.body.match(/var player_aaaa=(\{[\s\S]*?\})/);
-    if (!pm) throw new Error("未找到播放地址，该集可能是网盘资源");
-    var data = JSON.parse(pm[1]);
-    var url;
-    if (String(data.encrypt) === "3") url = resolveEncrypt3(data, r.base, path);
-    else url = decodePlayerUrl(data);
-    if (!url || url.indexOf("http") !== 0) throw new Error("播放地址解析失败");
-    return { url: url, referer: r.base + "/" };
+    if (!info) throw new Error("缺少播放地址");
+    var unstable = null;
+    var lastError = null;
+    // 1. 先试章节所在线路
+    try {
+      var primary = resolvePlayPage(path);
+      if (!isUnstableLine(primary.url)) return { url: primary.url, referer: primary.base + "/" };
+      unstable = primary;
+    } catch (e) {
+      lastError = e;
+    }
+    // 2. 失败或不稳定时，再依次尝试其它线路
+    var sids = lineOrder(info.vid, info.sid);
+    for (var i = 0; i < sids.length; i++) {
+      var sid = sids[i];
+      if (sid === info.sid) continue;
+      var alt = "/w/" + info.vid + "-" + sid + "-" + info.ep + ".html";
+      try {
+        var got = resolvePlayPage(alt);
+        if (!isUnstableLine(got.url)) return { url: got.url, referer: got.base + "/" };
+        if (!unstable) unstable = got;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (unstable) return { url: unstable.url, referer: unstable.base + "/" };
+    throw lastError || new Error("播放地址解析失败");
   },
 };
