@@ -560,11 +560,26 @@ function resolveEncrypt3(data, base, playPath) {
   throw new Error("播放地址解析失败（HTTP " + (res.status || 0) + "）");
 }
 
+// 站点对部分线路做了登录/订阅门禁，服务端不会下发 player_aaaa
+function gateMessage(body) {
+  if (/data-lv-gate-code=["']VIP_EXPIRED["']/i.test(body)) {
+    return "该线路需要 LIBVIO 有效订阅，请换其他站源";
+  }
+  if (/data-lv-gate-code=["']NEED_LOGIN["']|data-lv-req=["']sub["']|当前线路需登录后观看/i.test(body)) {
+    return "该线路需要登录 LIBVIO 账号后观看，请换其他站源";
+  }
+  return "";
+}
+
 // 解析单条线路的播放页，返回 { url, base }
 function resolvePlayPage(path) {
   var r = fetchPage(path);
   var pm = r.body.match(/var player_aaaa=(\{[\s\S]*?\})/);
-  if (!pm) throw new Error("未找到播放地址，该集可能是网盘资源");
+  if (!pm) {
+    var gate = gateMessage(r.body);
+    if (gate) throw new Error(gate);
+    throw new Error("未找到播放地址，该集可能是网盘资源");
+  }
   var data;
   try {
     data = JSON.parse(pm[1]);
