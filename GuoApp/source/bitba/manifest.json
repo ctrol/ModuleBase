@@ -1,0 +1,26 @@
+{
+  "id": "bitba",
+  "name": "BiT吧",
+  "version": "1.0.0",
+  "description": "电影 · 剧集 · 动漫 · 磁力/种子",
+  "runtime": "js",
+  "api": 3,
+  "adult": false,
+  "hosts": [
+    "m.bitba.net",
+    "bitba.net",
+    "www.bitba.net",
+    "img.baidu.com.btba.xiaoeryi.com",
+    "*.btba.xiaoeryi.com"
+  ],
+  "capabilities": [
+    "search",
+    "torrent"
+  ],
+  "aliases": [
+    "bitba.net",
+    "m.bitba.net",
+    "www.bitba.net"
+  ],
+  "baseUrl": "https://m.bitba.net"
+}
