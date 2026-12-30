@@ -800,26 +800,21 @@ function fetchTorrentResource(did, rid, n) {
   let failure = null;
   try {
     const result = requestMobileMagnet(did, n, account.cookie);
-    if (result.login) {
-      throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
-    }
     if (result.magnet) return { magnet: result.magnet };
     if (result.torrentUrl) return { torrentUrl: result.torrentUrl };
-    if (result.error) failure = new Error(result.error);
+    if (result.login) failure = loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
+    else if (result.error) failure = new Error(result.error);
   } catch (mobileFailure) {
-    if (mobileFailure && mobileFailure.loginRequired) {
-      throw mobileFailure;
-    }
     failure = mobileFailure;
   }
-  // 移动站不可用时改用桌面接口兜底
+  // 移动站未返回磁力时改用桌面接口兜底（桌面接口不需要验证 Cookie）
   try {
     const result = requestPcMagnet(did, rid, account.cookie);
+    if (result.magnet) return { magnet: result.magnet };
+    if (result.torrentUrl) return { torrentUrl: result.torrentUrl };
     if (result.login) {
       throw loginRequiredError("BiT吧登录已失效，请在模块页重新登录 BiT吧账号");
     }
-    if (result.magnet) return { magnet: result.magnet };
-    if (result.torrentUrl) return { torrentUrl: result.torrentUrl };
     if (result.error) failure = new Error(result.error);
   } catch (pcFailure) {
     if (pcFailure && pcFailure.loginRequired) {
@@ -827,6 +822,7 @@ function fetchTorrentResource(did, rid, n) {
     }
     failure = pcFailure;
   }
+  if (failure && failure.loginRequired) throw failure;
   throw new Error("BiT吧获取磁力失败：" + ((failure && failure.message) || "请稍后重试"));
 }
 
