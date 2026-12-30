@@ -137,6 +137,21 @@
       }
     },
     {
+      "id": "hongguo",
+      "name": "红果短剧",
+      "version": "1.0.0",
+      "description": "红果免费短剧：真人剧、漫剧、AI剧、动漫；搜索联想、分类目录与 CENC 解密播放，App 接口失败时回退网页端",
+      "api": 2,
+      "adult": false,
+      "repo": "ctrol/ModuleBase",
+      "tag": "main",
+      "path": "GuoApp/source/hongguo",
+      "sha256": {
+        "manifest.json": "505cbd5533605d6a843716a627f51e5493b3b8883523644561389c8330268944",
+        "main.js": "a840a09a6c5eeb18ea90f572489bd171e6cbb04508f5fe93e603be0145b3f661"
+      }
+    },
+    {
       "id": "huangdou",
       "name": "黄豆",
       "version": "1.0.0",
@@ -269,6 +284,21 @@
       "sha256": {
         "manifest.json": "dfde85817039ea20d390a55ad4905234e4953c4effba6034b4ab7f6dbb582457",
         "main.js": "ab1932a66b1c931f5847d37338e59b68352b458d6990aa22c30a3192780f6e0d"
+      }
+    },
+    {
+      "id": "seedhub",
+      "name": "SeedHub",
+      "version": "1.0.0",
+      "description": "SeedHub 影视资源搜索，BT/磁力直接播放；站点启用 Cloudflare 验证时可在模块账号中填写浏览器 cf_clearance Cookie",
+      "api": 3,
+      "adult": false,
+      "repo": "ctrol/ModuleBase",
+      "tag": "main",
+      "path": "GuoApp/source/seedhub",
+      "sha256": {
+        "manifest.json": "5e4b3f159c419f690c9cfa94e25db99d9794961202594d11e01ce55d59b94e58",
+        "main.js": "bee7da907b15e01b76121b214825af85c52c35b7f8f051fda47beda77ce199c4"
       }
     },
     {

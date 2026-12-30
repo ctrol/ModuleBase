@@ -1,0 +1,25 @@
+{
+  "id": "seedhub",
+  "name": "SeedHub",
+  "version": "1.0.0",
+  "description": "SeedHub 影视资源搜索，BT/磁力直接播放；站点启用 Cloudflare 验证时可在模块账号中填写浏览器 cf_clearance Cookie",
+  "runtime": "js",
+  "api": 3,
+  "adult": false,
+  "hosts": [
+    "www.seedhub.cc",
+    "seedhub.cc"
+  ],
+  "capabilities": [
+    "search",
+    "account",
+    "torrent"
+  ],
+  "aliases": [
+    "seedhub",
+    "seedhub.cc"
+  ],
+  "baseUrl": "https://www.seedhub.cc",
+  "allowEmptyCatalog": true,
+  "keepDetailEpisodes": true
+}
