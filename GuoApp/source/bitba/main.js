@@ -1,7 +1,10 @@
 const baseUrl = "https://m.bitba.net";
 const userAgent = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+const pcBaseUrl = "https://www.bitba.net";
+const pcUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const pageLimit = 4 * 1024 * 1024;
 const timeoutMs = 15000;
+const pcDetailCacheMs = 30 * 60 * 1000;
 
 const categories = [
   {
@@ -192,6 +195,64 @@ function openPage(url) {
   throw lastError || new Error("BiT吧要求验证，请稍后重试");
 }
 
+let pcCookie = host.loadState("pcCookie") || "";
+
+function refreshPcCookie() {
+  const response = host.fetch({
+    url: pcBaseUrl + "/hb",
+    method: "POST",
+    headers: { Referer: pcBaseUrl + "/", Origin: pcBaseUrl, "User-Agent": pcUserAgent },
+    timeoutMs: 12000,
+    limit: 4096,
+  });
+  let found = "";
+  for (const value of headerValues(response.headers, "Set-Cookie")) {
+    const match = value.match(/(?:^|;\s*|,\s*)bh=([^;,\s]+)/i);
+    if (match) {
+      found = match[1];
+      break;
+    }
+  }
+  if (found === "") {
+    throw new Error("BiT吧桌面版验证失败，请稍后重试");
+  }
+  pcCookie = "bh=" + found;
+  host.saveState("pcCookie", pcCookie);
+}
+
+function pcPageHeaders() {
+  return { Referer: pcBaseUrl + "/", "User-Agent": pcUserAgent, Cookie: pcCookie };
+}
+
+function openPcPage(url) {
+  if (pcCookie === "") {
+    refreshPcCookie();
+  }
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let response;
+    try {
+      response = host.fetch({ url, headers: pcPageHeaders(), timeoutMs, limit: pageLimit });
+    } catch (failure) {
+      lastError = failure;
+      const status = failure && failure.status;
+      const body = failure && typeof failure.body === "string" ? failure.body : "";
+      if (attempt < 1 && status !== 429 && (status === 403 || isChallenge(body) || pcCookie === "")) {
+        refreshPcCookie();
+        continue;
+      }
+      throw failure;
+    }
+    const text = typeof response.body === "string" ? response.body : "";
+    if (!isChallenge(text)) {
+      return text;
+    }
+    lastError = new Error("BiT吧桌面版要求验证");
+    refreshPcCookie();
+  }
+  throw lastError || new Error("BiT吧桌面版要求验证，请稍后重试");
+}
+
 function validCategory(category) {
   if (category === "") {
     return true;
@@ -288,6 +349,120 @@ function formatListedAt(rawDate) {
     return "";
   }
   return value.slice(0, 4) + "/" + value.slice(4, 6) + "/" + value.slice(6, 8);
+}
+
+const pcDetailTitlePattern = /<h1>([\s\S]*?)<\/h1>/i;
+const pcDetailCoverPattern = /<div class="item-poster">\s*<img[^>]*src="([^"]+)"/i;
+const pcInfoRowPattern = /<div class="item-info-row[^"]*">\s*<b class="label">([^<]*)<\/b>([\s\S]*?)<\/div>/gi;
+const pcScorePattern = /<span class="score">([\s\S]*?)<\/span>/i;
+const pcIntroPattern = /<h2>剧情简介<\/h2>\s*<div class="detail">([\s\S]*?)<\/div>/i;
+const pcTorrentListPattern = /<ul class="torrent-list"[^>]*>([\s\S]*?)<\/ul>/i;
+const pcTorrentPattern = /<li([^>]*)>([\s\S]*?)<\/li>/gi;
+const pcTorrentNamePattern = /<a[^>]*href="[^"]*\/down\/[^"]*"[^>]*title="([^"]*)"/i;
+const pcTorrentSizePattern = /<b>\s*([\d.]+\s*(?:TB|GB|MB|KB|B))\s*<\/b>/i;
+const pcTorrentHashPattern = /data-btih="([0-9a-fA-F]{40})"/i;
+const pcTorrentDatePattern = /data-date="(\d{8})"/i;
+const pcTorrentResPattern = /data-res="([^"]*)"/i;
+const pcTorrentSubPattern = /data-sub="([^"]*)"/i;
+const pcTorrentSeedPattern = /data-seed="(\d+)"/i;
+
+function parsePcTorrents(html, sourceId) {
+  const listMatch = html.match(pcTorrentListPattern);
+  if (!listMatch) {
+    return [];
+  }
+  const chapters = [];
+  const seen = new Set();
+  pcTorrentPattern.lastIndex = 0;
+  let match;
+  while ((match = pcTorrentPattern.exec(listMatch[1])) !== null) {
+    const attrs = match[1] || "";
+    const body = match[2] || "";
+    const hashMatch = attrs.match(pcTorrentHashPattern);
+    if (!hashMatch) {
+      continue;
+    }
+    const hash = hashMatch[1].toLowerCase();
+    if (seen.has(hash)) {
+      continue;
+    }
+    seen.add(hash);
+    const nameMatch = body.match(pcTorrentNamePattern);
+    const sizeMatch = body.match(pcTorrentSizePattern);
+    const resMatch = attrs.match(pcTorrentResPattern);
+    const name = clean(nameMatch ? nameMatch[1] : "");
+    const size = clean(sizeMatch ? sizeMatch[1] : "");
+    const res = clean(resMatch ? resMatch[1] : "");
+    const title = name || (res ? res + " " : "") + size || "种子";
+    const seedMatch = attrs.match(pcTorrentSeedPattern);
+    const leechMatch = body.match(torrentLeechPattern);
+    const dateMatch = attrs.match(pcTorrentDatePattern);
+    const subMatch = attrs.match(pcTorrentSubPattern);
+    const resolution = formatResolution(attrs, name);
+    const listedAt = formatListedAt(dateMatch ? dateMatch[1] : "");
+    const tags = subMatch && subMatch[1] === "1" ? ["中字"] : [];
+    const chapter = {
+      id: host.chapterId(sourceId, hash),
+      source: host.source,
+      title,
+      videoUrl: hash,
+      currentEpisode: chapters.length + 1,
+      mediaSize: parseSize(size),
+    };
+    if (resolution !== "") {
+      chapter.resolution = resolution;
+    }
+    if (seedMatch) {
+      chapter.seeders = parseInt(seedMatch[1], 10);
+    }
+    if (leechMatch) {
+      chapter.leechers = parseInt(leechMatch[1], 10);
+    }
+    if (listedAt !== "") {
+      chapter.listedAt = listedAt;
+    }
+    if (tags.length > 0) {
+      chapter.tags = tags;
+    }
+    chapters.push(chapter);
+  }
+  return chapters;
+}
+
+function parsePcDetail(html, sourceId) {
+  const title = clean((html.match(pcDetailTitlePattern) || ["", ""])[1]) ||
+    clean((html.match(titleTagPattern) || ["", ""])[1]).replace(/\s*-\s*BiT吧\s*$/, "");
+  const cover = fixUrl((html.match(pcDetailCoverPattern) || ["", ""])[1]);
+  const info = [];
+  let infoMatch;
+  pcInfoRowPattern.lastIndex = 0;
+  while ((infoMatch = pcInfoRowPattern.exec(html)) !== null) {
+    const label = clean(infoMatch[1]);
+    const value = clean(infoMatch[2]);
+    if (label !== "" && value !== "" && !label.includes("评分") && label !== "我的评分") {
+      info.push(label + "：" + value);
+    }
+  }
+  const score = clean((html.match(pcScorePattern) || ["", ""])[1]);
+  const introRaw = (html.match(pcIntroPattern) || ["", ""])[1];
+  const intro = clean(introRaw).replace(/^暂无简介。?$/, "");
+  const desc = intro || info.join("；");
+  const chapters = parsePcTorrents(html, sourceId);
+  return {
+    drama: {
+      id: host.dramaId(sourceId),
+      source: host.source,
+      sourceId,
+      title: title || "未命名",
+      name: title || "未命名",
+      cover,
+      desc,
+      intro: desc,
+      score,
+      totalEpisode: chapters.length,
+    },
+    chapters,
+  };
 }
 
 function parseTorrents(html, sourceId) {
@@ -389,7 +564,44 @@ module.exports = {
     if (!/^\d{1,16}$/.test(id)) {
       throw new Error("BiT吧剧集 ID 无效");
     }
-    const html = openPage(baseUrl + "/bt/" + id + ".html");
+    const cacheKey = "pcDetail_" + id;
+    let cached = null;
+    try {
+      const rawCache = host.loadState(cacheKey);
+      if (rawCache) {
+        const parsedCache = JSON.parse(rawCache);
+        if (parsedCache && parsedCache.at && parsedCache.drama && Array.isArray(parsedCache.chapters) && parsedCache.chapters.length > 0) {
+          cached = parsedCache;
+          if (Date.now() - parsedCache.at < pcDetailCacheMs) {
+            return { drama: parsedCache.drama, chapters: parsedCache.chapters };
+          }
+        }
+      }
+    } catch (cacheFailure) {
+      cached = null;
+    }
+    let mobileError = null;
+    try {
+      const pcHtml = openPcPage(pcBaseUrl + "/bt/" + id + ".html");
+      const parsed = parsePcDetail(pcHtml, id);
+      if (parsed.chapters.length > 0) {
+        try {
+          host.saveState(cacheKey, JSON.stringify({ at: Date.now(), drama: parsed.drama, chapters: parsed.chapters }));
+        } catch (saveFailure) {}
+        return parsed;
+      }
+    } catch (failure) {
+      mobileError = failure;
+    }
+    if (cached) {
+      return { drama: cached.drama, chapters: cached.chapters };
+    }
+    let html = "";
+    try {
+      html = openPage(baseUrl + "/bt/" + id + ".html");
+    } catch (failure) {
+      throw mobileError || failure;
+    }
     const title = clean((html.match(detailTitlePattern) || ["", ""])[1]) ||
       clean((html.match(titleTagPattern) || ["", ""])[1]).replace(/\s*-\s*BiT吧\s*$/, "");
     const cover = fixUrl((html.match(detailCoverPattern) || ["", ""])[1]);
@@ -408,6 +620,9 @@ module.exports = {
     const intro = clean(introRaw).replace(/^暂无简介。?$/, "");
     const desc = intro || info.join("；");
     const chapters = parseTorrents(html, id);
+    if (chapters.length === 0 && mobileError) {
+      throw mobileError;
+    }
     return {
       drama: {
         id: host.dramaId(id),
