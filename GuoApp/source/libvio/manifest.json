@@ -1,7 +1,7 @@
 {
   "id": "libvio",
   "name": "LIBVIO",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新（网盘专享剧集、受限线路给出明确提示）",
   "runtime": "js",
   "api": 2,
@@ -16,7 +16,11 @@
     "libvio.app",
     "libviofabu.com",
     "libfabu.com",
-    "libviogroup.github.io"
+    "libviogroup.github.io",
+    "vimsec.app",
+    "*.vimsec.app",
+    "libvio.mov",
+    "*.libvio.mov"
   ],
   "capabilities": [
     "search"

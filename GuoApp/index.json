@@ -244,7 +244,7 @@
     {
       "id": "libvio",
       "name": "LIBVIO",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新（网盘专享剧集、受限线路给出明确提示）",
       "api": 2,
       "adult": false,
@@ -252,8 +252,8 @@
       "tag": "main",
       "path": "GuoApp/source/libvio",
       "sha256": {
-        "manifest.json": "cf7fcefff0f1b8677b9c9e125f55a6975268995c83c37f8c1a1586caa3c70442",
-        "main.js": "8a58f601b3b6a3a49ebe70c89a210c5f81d1617644432c0f02e40e457e6b8b21"
+        "manifest.json": "bb349660d6c46c855833006b4b4bff5c2705101a85b9086a11451a666395a817",
+        "main.js": "2c3cebe4d38c9ed8bb64b4ec2b7d34710ce524061e556641ac0e2a316de2cbfd"
       }
     },
     {

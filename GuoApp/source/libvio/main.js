@@ -517,6 +517,39 @@ function decodePlayerUrl(d) {
   return u;
 }
 
+// 用一小段 Range 请求确认地址是正片（能返回正常大小的视频），而不是 15 秒提示视频
+function playableVideo(url, base) {
+  try {
+    var resp = host.fetch({
+      url: url,
+      headers: {
+        "User-Agent": UA,
+        "Referer": base + "/",
+        "Range": "bytes=0-1",
+      },
+      timeoutMs: 10000,
+      anyStatus: true,
+    });
+    var status = resp.status || 0;
+    if (status !== 200 && status !== 206) return false;
+    var headers = resp.headers || {};
+    var type = (headerValues(headers, "content-type")[0] || "").toLowerCase();
+    if (type && type.indexOf("video") < 0 && type.indexOf("octet-stream") < 0) return false;
+    var total = 0;
+    var range = headerValues(headers, "content-range")[0] || "";
+    var rm = range.match(/\/(\d+)/);
+    if (rm) total = parseInt(rm[1], 10);
+    if (!total) {
+      var length = headerValues(headers, "content-length")[0] || "";
+      if (/^\d+$/.test(length)) total = parseInt(length, 10);
+    }
+    if (total > 0 && total < 20 * 1024 * 1024) return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 // encrypt = 3：播放页只给加密串，真正地址要经 yd 播放器页 + parse.php 换取
 function resolveEncrypt3(data, base, playPath) {
   var query = "url=" + encodeURIComponent(data.url || "") +
@@ -534,6 +567,11 @@ function resolveEncrypt3(data, base, playPath) {
     cfg = JSON.parse(cfgMatch[1]);
   } catch (e) {
     throw new Error("播放器配置解析失败");
+  }
+  // yd 配置里已经直接给出正片地址，先验证能否直连；能直连就不走 parse 接口（该接口限流时会返回提示视频）
+  var direct = cfg.rawUrl || data.url || "";
+  if (direct && direct.indexOf("http") === 0 && !isNoticeUrl(direct) && playableVideo(direct, base)) {
+    return direct;
   }
   var parsePath = cfg.parseUrl || "";
   if (!parsePath) throw new Error("播放解析参数缺失");
