@@ -19,7 +19,7 @@
     {
       "id": "bitba",
       "name": "BiT吧",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "description": "电影 · 剧集 · 动漫 · 磁力/种子（移动版解析与磁力获取，登录后可用，含做种数、清晰度筛选排序）",
       "api": 3,
       "adult": false,
@@ -27,8 +27,8 @@
       "tag": "main",
       "path": "GuoApp/source/bitba",
       "sha256": {
-        "manifest.json": "0c7f7ab0f1b874c9b4b0efc3f8968acbb6ba1326cd62d59051d5e8128703c946",
-        "main.js": "54c9600f65ba2fec7c92553ce7286d4de9948b64478572a83fc1109efe628a40"
+        "manifest.json": "4c5a88c9c11b26fb6fc45170cae6f95fb9483256288118f449f496c735d968b3",
+        "main.js": "63c68dc5ad3339cddc9371caedac77c8bdabd5e8b195af42dde7b82c88ad72e4"
       }
     },
     {

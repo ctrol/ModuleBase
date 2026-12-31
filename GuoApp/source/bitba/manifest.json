@@ -1,7 +1,7 @@
 {
   "id": "bitba",
   "name": "BiT吧",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "电影 · 剧集 · 动漫 · 磁力/种子（移动版解析与磁力获取，登录后可用，含做种数、清晰度筛选排序）",
   "runtime": "js",
   "api": 3,

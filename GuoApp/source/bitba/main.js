@@ -180,7 +180,11 @@ function openPage(url) {
       lastError = failure;
       const status = failure && failure.status;
       const body = failure && typeof failure.body === "string" ? failure.body : "";
-      if (attempt < 2 && status !== 429 && (status === 403 || isChallenge(body) || cookie === "")) {
+      // 站点经常用 HTTP 429 返回防刷校验页（bh Cookie 缺失/过期时）：这不是
+      // 真正的限流，重新 POST /hb 换 Cookie 后立即重试即可恢复。
+      // 只有不带校验页的真实 429 才直接抛出，避免继续加重限流。
+      const challenge = isChallenge(body);
+      if (attempt < 2 && (challenge || (status !== 429 && (status === 403 || cookie === "")))) {
         refreshCookie();
         continue;
       }
@@ -238,7 +242,8 @@ function openPcPage(url) {
       lastError = failure;
       const status = failure && failure.status;
       const body = failure && typeof failure.body === "string" ? failure.body : "";
-      if (attempt < 1 && status !== 429 && (status === 403 || isChallenge(body) || pcCookie === "")) {
+      const challenge = isChallenge(body);
+      if (attempt < 1 && (challenge || (status !== 429 && (status === 403 || pcCookie === "")))) {
         refreshPcCookie();
         continue;
       }
@@ -640,9 +645,9 @@ function accountStatus() {
     hint: "BiT吧已改为登录后才能获取磁力。可填写 BiT吧账号密码登录，或在浏览器登录后粘贴 bt_user_id Cookie。",
     registerUrl: pcBaseUrl + "/user/register",
     fields: [
-      { key: "identifier", label: "邮箱或手机号", type: "text", required: false, maxLength: 128 },
-      { key: "password", label: "密码", type: "password", required: false, maxLength: 128 },
-      { key: "cookie", label: "或 bt_user_id Cookie", type: "password", required: false, maxLength: 512 },
+      { key: "identifier", label: "邮箱或手机号", hint: "使用账号密码登录时填写", type: "text", required: false, maxLength: 128 },
+      { key: "password", label: "密码", hint: "使用账号密码登录时填写", type: "password", required: false, maxLength: 128 },
+      { key: "cookie", label: "bt_user_id Cookie（可选）", hint: "浏览器登录后复制 bt_user_id 的值", type: "password", required: false, maxLength: 512 },
     ],
   };
 }
