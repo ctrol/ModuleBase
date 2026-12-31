@@ -41,11 +41,36 @@ function attr(tag, name) {
   return match ? unescapeHtml(match[2]).trim() : "";
 }
 
-function absoluteUrl(value) {
-  const text = String(value || "").trim();
-  if (!text) return "";
-  if (text.indexOf("//") === 0) return "https:" + text;
-  if (text.charAt(0) === "/") return baseUrl + text;
+// 将站点链接（绝对/协议相对/根相对/相对路径）归一为可请求的 http(s) 绝对地址。
+// 站点的下一页链接可能是 "page/2/"、"?page=2" 等相对形式，
+// 直接交给 host.fetch 会触发宿主“请求地址无效”，此处统一解析并过滤非法协议。
+function absoluteUrl(value, base) {
+  let text = unescapeHtml(String(value || "")).trim();
+  if (!text || text === "#" || /^(javascript|data|mailto|tel|blob):/i.test(text)) return "";
+  const origin = baseUrl.replace(/\/+$/, "");
+  if (text.indexOf("//") === 0) {
+    text = "https:" + text;
+  } else if (!/^https?:\/\//i.test(text)) {
+    const baseText = String(base || (baseUrl + "/")).trim();
+    if (!/^https?:\/\//i.test(baseText)) return "";
+    const cleanBase = baseText.replace(/[?#].*$/, "");
+    if (text.charAt(0) === "/") {
+      text = cleanBase.replace(/^(https?:\/\/[^/]+).*$/i, "$1") + text;
+    } else {
+      const slash = cleanBase.lastIndexOf("/");
+      text = (slash >= 0 ? cleanBase.slice(0, slash + 1) : cleanBase + "/") + text;
+    }
+  }
+  try {
+    text = encodeURI(text);
+  } catch (_) {
+    return "";
+  }
+  if (!/^https?:\/\/[^\s"'<>\\]+$/i.test(text)) return "";
+  const hostMatch = text.match(/^https?:\/\/([^/?#]+)/i);
+  if (!hostMatch) return "";
+  const host = hostMatch[1].toLowerCase().replace(/:\d+$/, "");
+  if (host !== "www.seedhub.cc" && host !== "seedhub.cc" && !host.endsWith(".seedhub.cc")) return "";
   return text;
 }
 
@@ -139,7 +164,7 @@ function tryOpenPage(url) {
 
 // ---------- 列表解析（首页 / 分类 / 搜索共用） ----------
 
-function parseMovieList(html) {
+function parseMovieList(html, pageUrl) {
   const items = [];
   const seen = {};
   const anchorPattern = /<a\b([^>]*href=["'](?:https?:\/\/(?:www\.)?seedhub\.cc)?\/movies\/(\d+)\/?["'][^>]*)>([\s\S]*?)<\/a>/gi;
@@ -190,7 +215,7 @@ function parseMovieList(html) {
     items.push({
       id: "seedhub:" + current.id,
       title,
-      cover: absoluteUrl(cover),
+      cover: absoluteUrl(cover, pageUrl),
       desc: [info, rating && rating !== "0" ? "豆瓣 " + rating : ""].filter(Boolean).join(" · "),
       categoryName: kindMatch ? kindMatch[1] : "影视",
       remark: info,
@@ -200,11 +225,14 @@ function parseMovieList(html) {
   return items;
 }
 
-function findNextPage(html) {
+function findNextPage(html, pageUrl) {
   const linkNext =
     String(html || "").match(/<link\b[^>]*rel=["']next["'][^>]*href=["']([^"']+)["']/i) ||
     String(html || "").match(/<link\b[^>]*href=["']([^"']+)["'][^>]*rel=["']next["']/i);
-  if (linkNext) return absoluteUrl(linkNext[1]);
+  if (linkNext) {
+    const resolved = absoluteUrl(linkNext[1], pageUrl);
+    if (resolved && resolved !== pageUrl) return resolved;
+  }
   const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = anchorPattern.exec(html)) !== null) {
@@ -212,8 +240,8 @@ function findNextPage(html) {
     const rel = attr(attrs, "rel");
     const text = stripTags(match[2]);
     if (rel === "next" || /下一页|下页|next/i.test(text)) {
-      const href = attr(attrs, "href");
-      if (href && href !== "#" && !/^javascript:/i.test(href)) return absoluteUrl(href);
+      const resolved = absoluteUrl(attr(attrs, "href"), pageUrl);
+      if (resolved && resolved !== pageUrl) return resolved;
     }
   }
   return "";
@@ -250,32 +278,35 @@ function categoryPath(category) {
 
 function fetchPage(key, basePath, page, category) {
   const paging = loadJsonState("paging", {});
+  const firstUrl = baseUrl + basePath;
   let url = "";
   if (page <= 1) {
-    url = baseUrl + basePath;
-  } else if (paging[key + ":" + (page - 1)]) {
-    url = paging[key + ":" + (page - 1)];
+    url = firstUrl;
   } else {
-    const candidates = [
-      baseUrl + basePath + "page/" + page + "/",
-      baseUrl + basePath + "?page=" + page,
-    ];
-    for (const candidate of candidates) {
-      const html = tryOpenPage(candidate);
-      if (html && parseMovieList(html).length) {
-        url = candidate;
-        break;
+    // 历史版本可能保存了相对分页地址，读取时重新归一，避免把无效 URL 交给 host.fetch。
+    url = absoluteUrl(paging[key + ":" + (page - 1)], firstUrl);
+    if (!url) {
+      const candidates = [
+        absoluteUrl(basePath + "page/" + page + "/", firstUrl),
+        absoluteUrl(firstUrl + "?page=" + page, firstUrl),
+      ].filter(Boolean);
+      for (const candidate of candidates) {
+        const html = tryOpenPage(candidate);
+        if (html && parseMovieList(html, candidate).length) {
+          url = candidate;
+          break;
+        }
       }
+      if (!url) url = candidates[0];
     }
-    if (!url) url = candidates[0];
   }
-  const html = openPage(url);
+  const html = openPage(absoluteUrl(url, firstUrl));
   if (page === 1) readNavPaths(html);
-  const next = findNextPage(html);
+  const next = findNextPage(html, url);
   delete paging[key + ":" + page];
   if (next) paging[key + ":" + page] = next;
   saveJsonState("paging", paging);
-  const items = parseMovieList(html);
+  const items = parseMovieList(html, url);
   return { items, hasMore: !!next };
 }
 
@@ -309,7 +340,7 @@ function parseDetail(html, id) {
     html.match(/<img[^>]*class="[^"]*poster[^"]*"[^>]*src="([^"]+)"/i) ||
     html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
     html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
-  const cover = coverMatch ? absoluteUrl(unescapeHtml(coverMatch[1])) : "";
+  const cover = coverMatch ? absoluteUrl(coverMatch[1], baseUrl + "/movies/" + id + "/") : "";
 
   const chapters = [];
   const seen = {};
@@ -493,7 +524,8 @@ module.exports = {
     const raw = String(chapter.videoUrl || "").trim();
     if (!raw) throw new Error("SeedHub 资源链接无效");
     if (raw.indexOf("magnet:?") === 0) return { magnet: raw };
-    const url = raw.charAt(0) === "/" ? baseUrl + raw : raw;
+    const url = absoluteUrl(raw, baseUrl + "/");
+    if (!url) throw new Error("SeedHub 资源链接无效");
     const html = openPage(url);
     const decoded = decodeMagnet(html);
     if (decoded && typeof decoded === "string") return { magnet: decoded };
