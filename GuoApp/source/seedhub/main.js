@@ -44,10 +44,10 @@ function attr(tag, name) {
 // 将站点链接（绝对/协议相对/根相对/相对路径）归一为可请求的 http(s) 绝对地址。
 // 站点的下一页链接可能是 "page/2/"、"?page=2" 等相对形式，
 // 直接交给 host.fetch 会触发宿主“请求地址无效”，此处统一解析并过滤非法协议。
-function absoluteUrl(value, base) {
+// 归一化任意 http(s) 链接（绝对/协议相对/根相对/相对路径），不限制站点。
+function resolveHttpUrl(value, base) {
   let text = unescapeHtml(String(value || "")).trim();
   if (!text || text === "#" || /^(javascript|data|mailto|tel|blob):/i.test(text)) return "";
-  const origin = baseUrl.replace(/\/+$/, "");
   if (text.indexOf("//") === 0) {
     text = "https:" + text;
   } else if (!/^https?:\/\//i.test(text)) {
@@ -67,11 +67,120 @@ function absoluteUrl(value, base) {
     return "";
   }
   if (!/^https?:\/\/[^\s"'<>\\]+$/i.test(text)) return "";
+  return text;
+}
+
+// 将站点链接（绝对/协议相对/根相对/相对路径）归一为可请求的 http(s) 绝对地址。
+// 站点的下一页链接可能是 "page/2/"、"?page=2" 等相对形式，
+// 直接交给 host.fetch 会触发宿主“请求地址无效”，此处统一解析并过滤非法协议。
+function absoluteUrl(value, base) {
+  const text = resolveHttpUrl(value, base);
+  if (!text) return "";
   const hostMatch = text.match(/^https?:\/\/([^/?#]+)/i);
   if (!hostMatch) return "";
   const host = hostMatch[1].toLowerCase().replace(/:\d+$/, "");
   if (host !== "www.seedhub.cc" && host !== "seedhub.cc" && !host.endsWith(".seedhub.cc")) return "";
   return text;
+}
+
+// 封面图地址与页面链接不同：
+// 1) 可以来自任意 https 图床（如 TMDB/CDN），不能按站点域名过滤；
+// 2) 懒加载插件会把真实地址放在 data-* / srcset / <noscript> 中，src 只是占位图；
+// 3) 封面主机若为 seedhub.cc 裸域，统一到 www.seedhub.cc，保证与浏览器会话页面同源。
+function isPlaceholderImage(url) {
+  if (!url) return true;
+  if (/^data:/i.test(url)) return true;
+  if (/\b(?:loading|lazyload|lazy-load|placeholder|spacer|blank|pixel|transparent|grey)(?:[-_.][\w-]+)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i.test(url)) {
+    return true;
+  }
+  return /\/(?:lazyload|lazy-load|placeholder)(?:\/|$)/i.test(url);
+}
+
+function imageUrl(value, base) {
+  let text = String(value || "").trim();
+  if (!text) return "";
+  if (/^(javascript|data|mailto|tel|blob):/i.test(text)) return "";
+  // srcset：取第一个候选地址
+  if (text.indexOf(",") >= 0 && /\s+\d+(?:\.\d+)?[wx]\s*(?:,|$)/i.test(text)) {
+    text = text.split(",")[0].trim();
+  }
+  const space = text.search(/\s/);
+  if (space > 0) text = text.slice(0, space);
+  const resolved = resolveHttpUrl(text, base);
+  if (!resolved || isPlaceholderImage(resolved)) return "";
+  return resolved.replace(/^https?:\/\/(?:www\.)?seedhub\.cc(?=[/?#]|$)/i, "https://www.seedhub.cc");
+}
+
+function imgCandidates(tag) {
+  const attrs = String(tag || "").replace(/^<img\b/i, "").replace(/\/?>$/i, "");
+  const values = [];
+  // 优先常见的懒加载属性
+  for (const key of [
+    "data-original",
+    "data-original-src",
+    "data-lazy-src",
+    "data-lazy",
+    "data-src",
+    "data-echo",
+    "data-url",
+    "data-img",
+    "data-image",
+    "data-srcset",
+    "srcset",
+    "src",
+  ]) {
+    const value = attr(attrs, key);
+    if (value) values.push(value);
+  }
+  // 兜底：其它 data-* 属性里也可能藏着真实图片地址（懒加载插件众多）
+  const dataPattern = /\bdata-[\w-]+\s*=\s*(["'])([\s\S]*?)\1/gi;
+  let match;
+  while ((match = dataPattern.exec(attrs)) !== null) {
+    values.push(match[2]);
+  }
+  return values;
+}
+
+// 从一段 HTML（列表卡片、详情页、<noscript>）里选出第一张有效的图片地址，
+// 自动跳过 data: 占位与 loading/placeholder 等懒加载占位图。
+function pickImageFromHtml(html, base) {
+  const tags = String(html || "").match(/<img\b[^>]*>/gi) || [];
+  for (const tag of tags) {
+    for (const candidate of imgCandidates(tag)) {
+      const resolved = imageUrl(candidate, base);
+      if (resolved) return resolved;
+    }
+  }
+  return "";
+}
+
+function detailCoverUrl(html, base) {
+  const tags = String(html || "").match(/<img\b[^>]*>/gi) || [];
+  // 1) 明确标注为封面/海报的图片
+  for (const tag of tags) {
+    if (!/\b(?:class|id)\s*=\s*["'][^"']*(?:cover|poster|thumb)[^"']*["']/i.test(tag)) continue;
+    for (const candidate of imgCandidates(tag)) {
+      const resolved = imageUrl(candidate, base);
+      if (resolved) return resolved;
+    }
+  }
+  // 2) og:image / twitter:image（属性顺序不固定）
+  const metas = String(html || "").match(/<meta\b[^>]*>/gi) || [];
+  for (const meta of metas) {
+    if (!/\b(?:property|name)\s*=\s*["'](?:og:image(?::url|:secure_url)?|twitter:image)["']/i.test(meta)) continue;
+    const content = attr(meta, "content") || attr(meta, "value");
+    const resolved = imageUrl(content, base);
+    if (resolved) return resolved;
+  }
+  // 3) 兜底：页面中第一张有效图片（跳过站点 logo/favicon）
+  for (const tag of tags) {
+    if (/\b(?:class|id|alt)\s*=\s*["'][^"']*(?:logo|favicon)[^"']*["']/i.test(tag)) continue;
+    for (const candidate of imgCandidates(tag)) {
+      const resolved = imageUrl(candidate, base);
+      if (resolved) return resolved;
+    }
+  }
+  return "";
 }
 
 function loadAccess() {
@@ -203,10 +312,7 @@ function parseMovieList(html, pageUrl) {
     if (!title) title = stripTags(current.body);
     title = unescapeHtml(title).trim();
     if (!title) continue;
-    const img = segment.match(/<img\b([^>]*)>/i);
-    const cover = img
-      ? attr(img[1], "data-original") || attr(img[1], "data-src") || attr(img[1], "src")
-      : "";
+    const cover = pickImageFromHtml(segment, pageUrl);
     const infoMatch = segment.match(/<li>\s*(\d{4}\s*\/[^<]+)<\/li>/i);
     const info = infoMatch ? stripTags(infoMatch[1]) : "";
     const ratingMatch = segment.match(/豆瓣评分\s*[:：]?\s*(?:<[^>]+>)?\s*([\d.]+)/i);
@@ -215,7 +321,7 @@ function parseMovieList(html, pageUrl) {
     items.push({
       id: "seedhub:" + current.id,
       title,
-      cover: absoluteUrl(cover, pageUrl),
+      cover,
       desc: [info, rating && rating !== "0" ? "豆瓣 " + rating : ""].filter(Boolean).join(" · "),
       categoryName: kindMatch ? kindMatch[1] : "影视",
       remark: info,
@@ -341,12 +447,7 @@ function parseDetail(html, id) {
     const metaDesc = html.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
     description = metaDesc ? unescapeHtml(metaDesc[1]).trim() : "";
   }
-  const coverMatch =
-    html.match(/<img[^>]*class="[^"]*cover[^"]*"[^>]*src="([^"]+)"/i) ||
-    html.match(/<img[^>]*class="[^"]*poster[^"]*"[^>]*src="([^"]+)"/i) ||
-    html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
-    html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
-  const cover = coverMatch ? absoluteUrl(coverMatch[1], baseUrl + "/movies/" + id + "/") : "";
+  const cover = detailCoverUrl(html, baseUrl + "/movies/" + id + "/");
 
   const chapters = [];
   const seen = {};
