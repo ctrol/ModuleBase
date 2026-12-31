@@ -322,6 +322,12 @@ function parseSize(text) {
   return Math.round(parseFloat(match[1]) * Math.pow(1024, Math.max(power, 0)));
 }
 
+function detailCategory(html) {
+  const infoMatch = String(html || "").match(/<li>\s*(\d{4}\s*\/[^<]+)<\/li>/i);
+  const kind = infoMatch ? infoMatch[1].match(/\/\s*(电影|剧集|动漫)\s*\//) : null;
+  return kind ? kind[1] : "";
+}
+
 function parseDetail(html, id) {
   const titleMatch = html.match(/<h1[^>]*>[\s\S]*?#<\/a>\s*([^<]+)/i);
   const fallbackTitle = html.match(/<title>([\s\S]*?)<\/title>/i);
@@ -410,7 +416,7 @@ function parseDetail(html, id) {
       cover,
       desc: description,
       intro: description,
-      categoryName: "资源",
+      categoryName: detailCategory(html),
       remark: chapters.length ? "共 " + chapters.length + " 条资源" : "",
     },
     chapters,
