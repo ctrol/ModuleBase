@@ -1,14 +1,15 @@
 {
   "id": "hongguo",
   "name": "红果短剧",
-  "version": "1.0.0",
-  "description": "红果免费短剧：真人剧、漫剧、AI剧、动漫；搜索联想、分类目录与 CENC 解密播放，App 接口失败时回退网页端",
+  "version": "1.1.0",
+  "description": "红果免费短剧：真人剧、漫剧、AI剧、动漫；V5 签名获取全部分集与 CENC 解密播放，热门排行榜分类；支持搜索联想与分类目录",
   "runtime": "js",
   "api": 2,
   "adult": false,
   "hosts": [
     "api5-normal-sinfonlineb.fqnovel.com",
-    "hongguoduanju.com"
+    "hongguoduanju.com",
+    "log5-applog-lf.fqnovel.com"
   ],
   "capabilities": [
     "search",

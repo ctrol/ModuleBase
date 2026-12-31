@@ -139,16 +139,16 @@
     {
       "id": "hongguo",
       "name": "红果短剧",
-      "version": "1.0.0",
-      "description": "红果免费短剧：真人剧、漫剧、AI剧、动漫；搜索联想、分类目录与 CENC 解密播放，App 接口失败时回退网页端",
+      "version": "1.1.0",
+      "description": "红果免费短剧：真人剧、漫剧、AI剧、动漫；V5 签名获取全部分集与 CENC 解密播放，热门排行榜分类；支持搜索联想与分类目录",
       "api": 2,
       "adult": false,
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/hongguo",
       "sha256": {
-        "manifest.json": "505cbd5533605d6a843716a627f51e5493b3b8883523644561389c8330268944",
-        "main.js": "a840a09a6c5eeb18ea90f572489bd171e6cbb04508f5fe93e603be0145b3f661"
+        "manifest.json": "c97918ab08e71d531aef2e88a11c65b0df0227b713e5ff4c05d63731ec2e9558",
+        "main.js": "0c9ea9c37c17f5220be0adebaa353d1b540189c2184a6af681fd3d91123aa814"
       }
     },
     {
@@ -289,16 +289,16 @@
     {
       "id": "seedhub",
       "name": "SeedHub",
-      "version": "1.0.0",
-      "description": "SeedHub 影视资源搜索，BT/磁力直接播放；站点启用 Cloudflare 验证时可在模块账号中填写浏览器 cf_clearance Cookie",
+      "version": "1.1.0",
+      "description": "SeedHub 影视资源：首页与电影/动漫/剧集分类分页、搜索、详情页磁力资源（大小、清晰度、标签、收录时间）与 BT 直接播放；站点启用 Cloudflare 验证时可在模块账号中填写 cf_clearance Cookie",
       "api": 3,
       "adult": false,
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/seedhub",
       "sha256": {
-        "manifest.json": "5e4b3f159c419f690c9cfa94e25db99d9794961202594d11e01ce55d59b94e58",
-        "main.js": "bee7da907b15e01b76121b214825af85c52c35b7f8f051fda47beda77ce199c4"
+        "manifest.json": "0635dd75e5714a3277b2235e4ae019af1d9c8bae27db5dd238ed92ca815452d3",
+        "main.js": "00d9d96b987cb68b40c58cc4fceb29c8181043b75ca7d6a026a8bd1b46c70c47"
       }
     },
     {

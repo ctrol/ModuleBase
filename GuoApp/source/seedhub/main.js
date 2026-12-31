@@ -3,7 +3,14 @@ const defaultUserAgent =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const pageLimit = 4 * 1024 * 1024;
 const timeoutMs = 20000;
-const maxDetailLinks = 80;
+const maxDetailLinks = 120;
+const categoryNames = ["电影", "动漫", "剧集"];
+const defaultPaths = {
+  home: "/",
+  movie: "/categories/1/movies/",
+  anime: "/categories/2/movies/",
+  series: "/categories/3/movies/",
+};
 const namedEntities = {
   "&amp;": "&",
   "&lt;": "<",
@@ -22,7 +29,9 @@ function unescapeHtml(text) {
 }
 
 function stripTags(text) {
-  return unescapeHtml(String(text || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return unescapeHtml(String(text || "").replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function attr(tag, name) {
@@ -30,6 +39,14 @@ function attr(tag, name) {
     new RegExp("\\b" + name + "\\s*=\\s*([\"'])([\\s\\S]*?)\\1", "i")
   );
   return match ? unescapeHtml(match[2]).trim() : "";
+}
+
+function absoluteUrl(value) {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  if (text.indexOf("//") === 0) return "https:" + text;
+  if (text.charAt(0) === "/") return baseUrl + text;
+  return text;
 }
 
 function loadAccess() {
@@ -48,6 +65,21 @@ function loadAccess() {
 
 function saveAccess(value) {
   host.saveState("access", JSON.stringify(value));
+}
+
+function loadJsonState(key, fallback) {
+  try {
+    const raw = host.loadState(key);
+    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (value && typeof value === "object") return value;
+  } catch (_) {}
+  return fallback;
+}
+
+function saveJsonState(key, value) {
+  try {
+    host.saveState(key, JSON.stringify(value));
+  } catch (_) {}
 }
 
 function pageHeaders() {
@@ -96,59 +128,188 @@ function openPage(url) {
   return body;
 }
 
-function parseSearch(html) {
+function tryOpenPage(url) {
+  try {
+    return openPage(url);
+  } catch (error) {
+    if (/Cloudflare/.test(String((error && error.message) || ""))) throw error;
+    return "";
+  }
+}
+
+// ---------- 列表解析（首页 / 分类 / 搜索共用） ----------
+
+function parseMovieList(html) {
   const items = [];
   const seen = {};
-  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  const anchorPattern = /<a\b([^>]*href=["'](?:https?:\/\/(?:www\.)?seedhub\.cc)?\/movies\/(\d+)\/?["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  const anchors = [];
   let match;
-  let index = 0;
   while ((match = anchorPattern.exec(html)) !== null) {
-    const attrs = match[1];
-    const href = attr(attrs, "href");
-    if (!/^\/movies\/\d+\/?$/i.test(href)) continue;
-    const id = href.replace(/[^0-9]/g, "");
-    if (!id || seen[id]) continue;
-    const title = attr(attrs, "title") || stripTags(match[2]);
+    anchors.push({
+      index: match.index,
+      attrs: match[1],
+      id: match[2],
+      body: match[3],
+    });
+  }
+  for (let index = 0; index < anchors.length; index++) {
+    const current = anchors[index];
+    if (seen[current.id]) continue;
+    seen[current.id] = true;
+    let segmentEnd = html.length;
+    for (let next = index + 1; next < anchors.length; next++) {
+      if (anchors[next].id !== current.id) {
+        segmentEnd = anchors[next].index;
+        break;
+      }
+    }
+    const segment = html.slice(current.index, segmentEnd);
+    let title = attr(current.attrs, "title");
+    if (!title) {
+      for (let next = index + 1; next < anchors.length && anchors[next].id === current.id; next++) {
+        const candidate = attr(anchors[next].attrs, "title") || stripTags(anchors[next].body);
+        if (candidate) {
+          title = candidate;
+          break;
+        }
+      }
+    }
+    if (!title) title = stripTags(current.body);
+    title = unescapeHtml(title).trim();
     if (!title) continue;
-    seen[id] = true;
-    const img = match[2].match(/<img\b([^>]*)>/i);
-    const cover = img ? attr(img[1], "src") || attr(img[1], "data-src") : "";
-    const infoList = html.match(/<li>\s*(\d{4}\s*\/\s*(?:电影|剧集|动漫)[^<]*)\s*<\/li>/gi) || [];
-    const ratingList = html.match(/豆瓣评分\s*[:：]?\s*<a[^>]*>([^<]+)<\/a>/gi) || [];
-    const info = infoList[index] ? stripTags(infoList[index].replace(/^<li>|<\/li>$/gi, "")) : "";
-    const rating = ratingList[index]
-      ? stripTags(ratingList[index].replace(/^.*?<a[^>]*>|<\/a>$/gi, ""))
+    const img = segment.match(/<img\b([^>]*)>/i);
+    const cover = img
+      ? attr(img[1], "data-original") || attr(img[1], "data-src") || attr(img[1], "src")
       : "";
-    index++;
+    const infoMatch = segment.match(/<li>\s*(\d{4}\s*\/[^<]+)<\/li>/i);
+    const info = infoMatch ? stripTags(infoMatch[1]) : "";
+    const ratingMatch = segment.match(/豆瓣评分\s*[:：]?\s*(?:<[^>]+>)?\s*([\d.]+)/i);
+    const rating = ratingMatch ? ratingMatch[1] : "";
+    const kindMatch = info.match(/\/\s*(电影|剧集|动漫)\s*\//);
     items.push({
-      id: "seedhub:" + id,
+      id: "seedhub:" + current.id,
       title,
-      cover: cover || "",
-      desc: [info, rating ? "豆瓣 " + rating : ""].filter(Boolean).join(" · "),
-      categoryName: "资源",
+      cover: absoluteUrl(cover),
+      desc: [info, rating && rating !== "0" ? "豆瓣 " + rating : ""].filter(Boolean).join(" · "),
+      categoryName: kindMatch ? kindMatch[1] : "影视",
       remark: info,
+      score: rating && rating !== "0" ? rating : "",
     });
   }
   return items;
 }
 
+function findNextPage(html) {
+  const linkNext =
+    String(html || "").match(/<link\b[^>]*rel=["']next["'][^>]*href=["']([^"']+)["']/i) ||
+    String(html || "").match(/<link\b[^>]*href=["']([^"']+)["'][^>]*rel=["']next["']/i);
+  if (linkNext) return absoluteUrl(linkNext[1]);
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorPattern.exec(html)) !== null) {
+    const attrs = match[1];
+    const rel = attr(attrs, "rel");
+    const text = stripTags(match[2]);
+    if (rel === "next" || /下一页|下页|next/i.test(text)) {
+      const href = attr(attrs, "href");
+      if (href && href !== "#" && !/^javascript:/i.test(href)) return absoluteUrl(href);
+    }
+  }
+  return "";
+}
+
+function readNavPaths(html) {
+  const paths = {};
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorPattern.exec(html)) !== null) {
+    const text = stripTags(match[2]);
+    if (categoryNames.indexOf(text) < 0) continue;
+    const href = attr(match[1], "href");
+    const navMatch = href.match(/(?:https?:\/\/(?:www\.)?seedhub\.cc)?(\/categories\/\d+\/movies\/?)/i);
+    if (!navMatch) continue;
+    const id = text === "电影" ? "movie" : text === "动漫" ? "anime" : "series";
+    const path = navMatch[1];
+    paths[id] = path.charAt(path.length - 1) === "/" ? path : path + "/";
+  }
+  if (Object.keys(paths).length) {
+    const saved = loadJsonState("links", {});
+    for (const key of Object.keys(paths)) saved[key] = paths[key];
+    saveJsonState("links", saved);
+  }
+  return paths;
+}
+
+function categoryPath(category) {
+  if (!category || category === "home") return "/";
+  const saved = loadJsonState("links", {});
+  if (saved[category]) return saved[category];
+  return defaultPaths[category] || "/";
+}
+
+function fetchPage(key, basePath, page, category) {
+  const paging = loadJsonState("paging", {});
+  let url = "";
+  if (page <= 1) {
+    url = baseUrl + basePath;
+  } else if (paging[key + ":" + (page - 1)]) {
+    url = paging[key + ":" + (page - 1)];
+  } else {
+    const candidates = [
+      baseUrl + basePath + "page/" + page + "/",
+      baseUrl + basePath + "?page=" + page,
+    ];
+    for (const candidate of candidates) {
+      const html = tryOpenPage(candidate);
+      if (html && parseMovieList(html).length) {
+        url = candidate;
+        break;
+      }
+    }
+    if (!url) url = candidates[0];
+  }
+  const html = openPage(url);
+  if (page === 1) readNavPaths(html);
+  const next = findNextPage(html);
+  delete paging[key + ":" + page];
+  if (next) paging[key + ":" + page] = next;
+  saveJsonState("paging", paging);
+  const items = parseMovieList(html);
+  return { items, hasMore: !!next };
+}
+
+// ---------- 详情解析 ----------
+
 function parseSize(text) {
-  const match = String(text || "").match(/(\d+(?:\.\d+)?)\s*([KMGTPE]?I?B?)/i);
+  const match = String(text || "").match(/(\d+(?:\.\d+)?)\s*([KMGTPE]?I?B?|BYTES?)\b/i);
   if (!match) return 0;
-  const unit = match[2].toUpperCase().replace("IB", "B");
-  const power = unit === "" || unit === "B" ? 0 : "KMGTPE".indexOf(unit[0]) + 1;
-  return Math.round(parseFloat(match[1]) * Math.pow(1024, power));
+  let unit = match[2].toUpperCase().replace("IB", "B");
+  let power = 0;
+  if (unit === "BYTE" || unit === "BYTES") power = 0;
+  else if (unit && unit !== "B") power = "KMGTPE".indexOf(unit.charAt(0)) + 1;
+  return Math.round(parseFloat(match[1]) * Math.pow(1024, Math.max(power, 0)));
 }
 
 function parseDetail(html, id) {
   const titleMatch = html.match(/<h1[^>]*>[\s\S]*?#<\/a>\s*([^<]+)/i);
   const fallbackTitle = html.match(/<title>([\s\S]*?)<\/title>/i);
   const title = stripTags(titleMatch ? titleMatch[1] : fallbackTitle ? fallbackTitle[1] : "")
-    .replace(/\s*-\s*SeedHub\s*$/i, "") || "SeedHub 资源";
-  const introMatch = html.match(/<div[^>]*class="[^"]*intro[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
-  const description = introMatch ? stripTags(introMatch[1]) : "";
-  const coverMatch = html.match(/<img[^>]*class="[^"]*cover[^"]*"[^>]*src="([^"]+)"/i);
-  const cover = coverMatch ? unescapeHtml(coverMatch[1]) : "";
+    .replace(/\s*-\s*SeedHub.*$/i, "") || "SeedHub 资源";
+  const introMatch =
+    html.match(/<div[^>]*class="[^"]*intro[^"]*"[^>]*>([\s\S]*?)<\/div>/i) ||
+    html.match(/<div[^>]*id="intro"[^>]*>([\s\S]*?)<\/div>/i);
+  let description = introMatch ? stripTags(introMatch[1]) : "";
+  if (!description) {
+    const metaDesc = html.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
+    description = metaDesc ? unescapeHtml(metaDesc[1]).trim() : "";
+  }
+  const coverMatch =
+    html.match(/<img[^>]*class="[^"]*cover[^"]*"[^>]*src="([^"]+)"/i) ||
+    html.match(/<img[^>]*class="[^"]*poster[^"]*"[^>]*src="([^"]+)"/i) ||
+    html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i) ||
+    html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+  const cover = coverMatch ? absoluteUrl(unescapeHtml(coverMatch[1])) : "";
 
   const chapters = [];
   const seen = {};
@@ -156,7 +317,7 @@ function parseDetail(html, id) {
   let item;
   while ((item = itemPattern.exec(html)) !== null) {
     const fragment = item[1];
-    const anchorMatch = fragment.match(/<a\b([^>]*href="[^"]*\/link_start\/[^"]*"[^>]*)>([\s\S]*?)<\/a>/i);
+    const anchorMatch = fragment.match(/<a\b([^>]*href=["'][^"']*\/link_start\/[^"']*["'][^>]*)>([\s\S]*?)<\/a>/i);
     const directMagnet = fragment.match(/magnet:\?xt=[^\s"'<>\\]+/i);
     let href = "";
     let linkTitle = "";
@@ -167,36 +328,48 @@ function parseDetail(html, id) {
       href = attr(anchorMatch[1], "href");
       linkTitle = attr(anchorMatch[1], "title") || stripTags(anchorMatch[2]);
       dataLink = attr(anchorMatch[1], "data-link") || attr(item[0], "data-link");
-      const sizeMatch = fragment.match(/<code\b[^>]*class="[^"]*\bsize\b[^"]*"[^>]*>([\s\S]*?)<\/code>/i);
+      const sizeMatch = fragment.match(/<code\b[^>]*class=["'][^"']*\bsize\b[^"']*["'][^>]*>([\s\S]*?)<\/code>/i);
       sizeText = sizeMatch ? stripTags(sizeMatch[1]) : "";
-      const featurePattern = /<code\b[^>]*class="[^"]*\bseed-feature\b[^"]*"[^>]*>([\s\S]*?)<\/code>/gi;
+      const featurePattern = /<code\b[^>]*class=["'][^"']*\bseed-feature\b[^"']*["'][^>]*>([\s\S]*?)<\/code>/gi;
       let feature;
       while ((feature = featurePattern.exec(fragment)) !== null) {
         const label = stripTags(feature[1]);
-        if (label) labels.push(label);
+        if (label && labels.indexOf(label) < 0) labels.push(label);
       }
     } else if (!directMagnet) {
       continue;
     }
-    const createMatch = fragment.match(/<span\b[^>]*class="[^"]*\bcreate-time\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
-    const listedAt = createMatch ? stripTags(createMatch[1]) : "";
-    const key = href || directMagnet[0];
+    const createMatch = fragment.match(/<span\b[^>]*class=["'][^"']*\bcreate-time\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i);
+    const rawTime = createMatch ? stripTags(createMatch[1]) : "";
+    const videoUrl = href || dataLink || (directMagnet ? directMagnet[0] : "");
+    const key = videoUrl;
     if (!key || seen[key]) continue;
     if (chapters.length >= maxDetailLinks) break;
     seen[key] = true;
 
-    const label = linkTitle || (directMagnet ? "磁力资源" : "网盘资源");
+    const label = linkTitle || (directMagnet ? "磁力资源" : "资源");
     const size = parseSize(sizeText);
-    const resolution = (label + " " + labels.join(" ")).match(/\b(4K|2160P|1080P|720P|480P)\b/i);
+    const resolutionMatch = (label + " " + labels.join(" ")).match(/\b(4K|2160P|1080P|720P|480P)\b/i);
+    let dateMatch = rawTime.match(/(20\d{2})-(\d{1,2})-(\d{1,2})/);
+    if (!dateMatch) {
+      const timePos = fragment.search(/class=["'][^"']*create-time/);
+      if (timePos > 0) {
+        const before = fragment.slice(Math.max(0, timePos - 400), timePos + 120);
+        dateMatch = before.match(/(20\d{2})-(\d{1,2})-(\d{1,2})/);
+      }
+    }
+    const listedAt = dateMatch
+      ? dateMatch[1] + "-" + ("0" + dateMatch[2]).slice(-2) + "-" + ("0" + dateMatch[3]).slice(-2)
+      : "";
     chapters.push({
       id: "seedhub:" + id + ":" + chapters.length,
-      title: [label, sizeText, labels.join(" / "), listedAt].filter(Boolean).join(" · "),
-      videoUrl: directMagnet ? directMagnet[0] : href,
-      size,
-      listedAt: listedAt.replace(/[^\d/-]/g, "").slice(0, 10),
-      resolution: resolution ? resolution[1].toUpperCase() : "",
-      tags: labels.filter(Boolean),
-      seeders: 0,
+      title: [label, sizeText, labels.join(" / "), rawTime].filter(Boolean).join(" · "),
+      videoUrl,
+      currentEpisode: chapters.length + 1,
+      mediaSize: size,
+      listedAt,
+      resolution: resolutionMatch ? resolutionMatch[1].toUpperCase() : "",
+      tags: labels,
     });
   }
   return {
@@ -227,6 +400,8 @@ function decodeMagnet(html) {
   if (quark) return { netdisk: quark[0] };
   return null;
 }
+
+// ---------- 账号 ----------
 
 function accountStatus() {
   const access = loadAccess();
@@ -276,19 +451,30 @@ function accountLogin(input) {
 
 module.exports = {
   categories() {
-    return [];
+    return [
+      { id: "home", name: "首页" },
+      { id: "movie", name: "电影" },
+      { id: "anime", name: "动漫" },
+      { id: "series", name: "剧集" },
+    ];
   },
 
-  catalogPage() {
-    return { items: [], hasMore: false };
+  validCategory(category) {
+    return category === "home" || category === "movie" || category === "anime" || category === "series";
+  },
+
+  catalogPage(page, category) {
+    const current = category && (category === "home" || category === "movie" || category === "anime" || category === "series")
+      ? category
+      : "home";
+    return fetchPage("catalog:" + current, categoryPath(current), page, current);
   },
 
   search(page, query) {
     const keyword = String(query || "").trim();
-    if (!keyword || page > 1) return { items: [], hasMore: false };
-    const html = openPage(baseUrl + "/s/" + encodeURIComponent(keyword) + "/");
-    const items = parseSearch(html);
-    return { items, hasMore: false };
+    if (!keyword) return { items: [], hasMore: false };
+    const path = "/s/" + encodeURIComponent(keyword) + "/";
+    return fetchPage("search:" + keyword, path, page, "search");
   },
 
   detail(sourceId) {
