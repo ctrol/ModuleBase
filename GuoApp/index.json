@@ -289,16 +289,16 @@
     {
       "id": "seedhub",
       "name": "SeedHub",
-      "version": "1.1.0",
-      "description": "SeedHub 影视资源：首页与电影/动漫/剧集分类分页、搜索、详情页磁力资源（大小、清晰度、标签、收录时间）与 BT 直接播放；站点启用 Cloudflare 验证时可在模块账号中填写 cf_clearance Cookie",
+      "version": "1.1.1",
+      "description": "SeedHub 影视资源：首页与电影/动漫/剧集分类分页、搜索、详情页磁力资源（大小、清晰度、标签、收录时间）与 BT 直接播放；站点启用 Cloudflare 验证时可在模块卡片中打开浏览器验证",
       "api": 3,
       "adult": false,
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/seedhub",
       "sha256": {
-        "manifest.json": "0635dd75e5714a3277b2235e4ae019af1d9c8bae27db5dd238ed92ca815452d3",
-        "main.js": "00d9d96b987cb68b40c58cc4fceb29c8181043b75ca7d6a026a8bd1b46c70c47"
+        "manifest.json": "d1bc6da5d5e8a949a3630635d96600c1a49837db8dfa2a3a8e83b210226aa94f",
+        "main.js": "b838f84b1ad8231afae9c1f406de8b9470bb1bffba37c6becc0304ad79c63762"
       }
     },
     {

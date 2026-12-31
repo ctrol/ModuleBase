@@ -101,8 +101,8 @@ function cloudflareError(status, body) {
     /Just a moment|cf-browser-verification|challenges\.cloudflare\.com|正在进行安全验证/i.test(text)
   ) {
     return new Error(
-      "SeedHub 启用了 Cloudflare 浏览器验证。请在浏览器打开 www.seedhub.cc 完成验证后，" +
-        "从开发者工具复制 cf_clearance Cookie，填入本模块的「账号」设置（建议同时粘贴同一浏览器的 User-Agent）。"
+      "SeedHub 启用了 Cloudflare 浏览器验证。请在「模块」中打开 SeedHub 的浏览器验证，" +
+        "完成一次人机验证后返回即可正常使用。"
     );
   }
   return null;
@@ -412,9 +412,8 @@ function accountStatus() {
     loggedIn: false,
     name: "",
     hint:
-      "SeedHub 使用 Cloudflare 浏览器验证。请在浏览器打开 https://www.seedhub.cc 完成验证，" +
-      "按 F12 → 网络 → 复制任意页面请求的 Cookie 中的 cf_clearance 值，粘贴到下方；" +
-      "若仍被拦截，请同时填入该浏览器的 User-Agent。Cookie 与 IP 绑定，失效后重新获取即可。",
+      "SeedHub 使用 Cloudflare 浏览器验证。推荐在「模块」中打开 SeedHub 的浏览器验证，" +
+      "完成一次人机验证后即可直接使用。下方 Cookie 仅作为高级备用方式，需与同一浏览器的 User-Agent 及出口 IP 匹配。",
     registerUrl: baseUrl + "/",
     fields: [
       {
