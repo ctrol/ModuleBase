@@ -137,6 +137,21 @@
       }
     },
     {
+      "id": "hgeme",
+      "name": "观影小站",
+      "version": "1.0.3",
+      "description": "观影小站（观影/HGE）多域名影视站：需登录后使用，支持电影/剧集/动漫分类、搜索、详情；磁力资源含做种数/下载数/清晰度/语言/文件大小并支持 BT 直接播放，同时提供多线路在线播放；自动从挂了.com 发布页发现新域名",
+      "api": 3,
+      "adult": false,
+      "repo": "ctrol/ModuleBase",
+      "tag": "main",
+      "path": "GuoApp/source/hgeme",
+      "sha256": {
+        "manifest.json": "ef53feb17c7518aa15276e1e285fc3bfa91a765daf14bc91dafae1778b61dd81",
+        "main.js": "e3c4a8e915fec4fb3e262e2b6874dc83ef9c22727e815a62c0b8c7267545e951"
+      }
+    },
+    {
       "id": "hongguo",
       "name": "红果短剧",
       "version": "1.1.0",

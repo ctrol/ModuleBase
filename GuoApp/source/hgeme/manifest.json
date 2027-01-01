@@ -1,0 +1,51 @@
+{
+  "id": "hgeme",
+  "name": "观影小站",
+  "version": "1.0.3",
+  "description": "观影小站（观影/HGE）多域名影视站：需登录后使用，支持电影/剧集/动漫分类、搜索、详情；磁力资源含做种数/下载数/清晰度/语言/文件大小并支持 BT 直接播放，同时提供多线路在线播放；自动从挂了.com 发布页发现新域名",
+  "runtime": "js",
+  "api": 3,
+  "adult": false,
+  "hosts": [
+    "www.xn--wcv59z.com",
+    "xn--wcv59z.com",
+    "www.xn--kivn76b41nnhi.com",
+    "xn--kivn76b41nnhi.com",
+    "www.xn--10vr61a3xc5x3b.com",
+    "xn--10vr61a3xc5x3b.com",
+    "www.xn--vcsx1ip8b8w4i.com",
+    "xn--vcsx1ip8b8w4i.com",
+    "www.xn--74qz10cqsltibh40akss.com",
+    "xn--74qz10cqsltibh40akss.com",
+    "www.hgeme.com",
+    "hgeme.com",
+    "www.hgeme.net",
+    "hgeme.net",
+    "www.hgeme.org",
+    "hgeme.org",
+    "www.xn--ykq321c.com",
+    "xn--ykq321c.com",
+    "img.1234cdn.com",
+    "*.1234cdn.com"
+  ],
+  "dynamicHosts": {
+    "mode": "script",
+    "max": 8,
+    "httpsOnly": true,
+    "includeSubdomains": true
+  },
+  "capabilities": [
+    "search",
+    "account",
+    "torrent"
+  ],
+  "aliases": [
+    "hgeme",
+    "hgeme.com",
+    "hgeme.net",
+    "hgeme.org",
+    "观影",
+    "观影小站"
+  ],
+  "baseUrl": "https://www.hgeme.org"
+}
