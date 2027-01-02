@@ -11,7 +11,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/beabox",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "a9bad28677eefb7b454647c031694f2fb3d279dbde24a423d081349578d4928a",
         "main.js": "0daff652429bdc456f7cd873f6fbe4bdf81a33ef634618239313430f1de4ab57"
@@ -27,7 +27,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/bitba",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "e0c2862f509524567f2f73820e67a385764eba22ee589697876c9b84274d26c0",
         "main.js": "4ee7799091da53bbdadd7bc663089f2f4e9fddca314532422312966df78a8331"
@@ -43,7 +43,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/chaoliu",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "c515430b6c0dd8adb80b275d86f78b4cf8f3b0a98d5fad3b887726e95bd810b1",
         "main.js": "5170db1d7c33875dd9db0239645111b6c17ed8e3b69ac1b4a150dea1e7e75d79"
@@ -59,7 +59,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/dsd",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "20ae6c86a0d72e174eb8004ad32905bdefdec2a323c40a24bf65445221cc6565",
         "main.js": "265afa272ac65273ec5d01b815d7905de3566c4329b57e131f854ec8105dbbbc"
@@ -75,7 +75,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/duanju-one",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "551a90ba157ecccc2cd4954dc1ad6a447266e00913fa3e5129beb7bb8dc8f581",
         "main.js": "2a1c90aae400cffb9d505abf058dbb74b57823286252de73fa9cade1e6089426"
@@ -91,7 +91,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/guipian",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "bbfd41262474a930e7317347555fc9e97beb0672de8ff0bcff74374c3ce25098",
         "main.js": "63c43a0c808b915ea55952c3d4f6c6d9f2ed27155ae0486c2030edb80ffc1099"
@@ -107,7 +107,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/hanime1",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "d90efd95958760d8ab9d935a0f249e49f72625c8a475d5d584fa3a7028a54829",
         "main.js": "f14bd4bffcfbc24cf259de527e7fb2e0da3aaaa86f75ae3eed0de5575a1a1dc1"
@@ -123,7 +123,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/hanxiaoquan",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "0e4df821ae106434135d9697fe6f6bf26e4cc4b0f8f51811250f2ef850bf5d62",
         "main.js": "fb5237db127315994456dac11bd392867cf3d24beab2cfc17f1d0b6cc2be6f05"
@@ -139,7 +139,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/heitao",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "a5ea87f19137fdb4d770d249faae97dcda48b4c320ade9b59658b69f680897af",
         "main.js": "5f59ad4e21da7d272ee1efd76fd21e18b9f640524006325a35f5d437147b75a1"
@@ -155,7 +155,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/hgeme",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "16bc093881d1a32c76287a88f45ce25b682d4cdb34231cbe5a0e2d9e225d2e08",
         "main.js": "ae63dbe805751e14c00262d60fb6cd965ef1b029127139cdd4facfd735e8da21"
@@ -171,7 +171,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/hongguo",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "c97918ab08e71d531aef2e88a11c65b0df0227b713e5ff4c05d63731ec2e9558",
         "main.js": "0c9ea9c37c17f5220be0adebaa353d1b540189c2184a6af681fd3d91123aa814"
@@ -187,7 +187,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/huangdou",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "d58c2a7f69b764ebfef265cdd3693a5fd96b261c3938ad6c040d233bd27605d1",
         "main.js": "c1c0aa9d54e1825acfd4411b58e634d58e131a1f0a7266df6d52fce7324aac26"
@@ -203,7 +203,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/huangguo-old",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "4453792710e2a8d661de20cd6cf869ed31daba993b594e7e66784bc95b6c75ca",
         "main.js": "7cb1e3431c6dcb2371627b761ae1de4da87478f2d6cc0cf86098c77d4a1d94f0"
@@ -219,7 +219,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/huangguo-video",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "a08630adbd41b4856b251aa1f5588bbe5d8087147c823c75a70f176d5f8ab2d4",
         "main.js": "317cc53266d1493b510e6d37cfd255a88e552224a469e0b96d41a8bfa21dc62e"
@@ -235,7 +235,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/huangguoai",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "a73abca26459c57fc6221b0285b6552240a7e6a24d409d07a0174ded325fb44f",
         "main.js": "7ed6ee4cfe44126eb7fa7a4be7fcb50f0ed62f7e8033db8b239ddcc5674830ac"
@@ -251,7 +251,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/huangju",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "6a0b6e6a0876be2585a3f165d16b38209794029fa799482e283d7650117c36bf",
         "main.js": "33dd8316c42f3e0fb34b189c50a6414e983a4b7b4cbe05bbbc8f24d20d6bff5b"
@@ -267,7 +267,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/ikanbot",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "ee4cc7ed52548bbfebaf8bb85871776ce665a645c7dedef1d0c93af01667bdaa",
         "main.js": "9d886e67b1e36ed0911b9b701292fe578d6de505fe2f0e4ac8bd6d5abc950767"
@@ -283,7 +283,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/jinguoduanju",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "328426a570addcdd803962eee4edc9e4595ce9459807a2da8a50bfc04d675666",
         "main.js": "fd8076de2f7ea6d0738ef30a2f4005e0786bb248c14285fccc8c5d68f3198371"
@@ -292,17 +292,17 @@
     {
       "id": "libvio",
       "name": "LIBVIO",
-      "version": "1.0.8",
-      "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新（网盘专享、登录门禁与受限线路给出明确提示）",
+      "version": "1.0.9",
+      "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新；完整保留站点会话 Cookie 降低解析限流概率，受限线路与网盘专享给出明确提示",
       "api": 2,
       "adult": false,
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/libvio",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
-        "manifest.json": "e0853c217b72256f50d4a3a6fcc67be6b790df24298ec796dfdc3d7ec09f9b21",
-        "main.js": "b3ddd4344e9181831d78c63a2012eedf7518103563c5c5e96e296c05d66a5a8d"
+        "manifest.json": "5b8175f0fd6e1a2d588876b0fc7dc5c087ae035fb3bbc8941c613274fff1978b",
+        "main.js": "094e820ef1804b652030bec070fcbda21d8277798efa9f50e7e43a4b65364efc"
       }
     },
     {
@@ -315,7 +315,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/missav",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "dfde85817039ea20d390a55ad4905234e4953c4effba6034b4ab7f6dbb582457",
         "main.js": "ab1932a66b1c931f5847d37338e59b68352b458d6990aa22c30a3192780f6e0d"
@@ -331,7 +331,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/seedhub",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "c044e025c74ed2c7f455f3a6648b0dbba9b14d0070abe2939282048337c3b10f",
         "main.js": "868ea863d317d60c817a28da004520f0596a2498b60358e467e49936da33e03c"
@@ -347,7 +347,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/sorani",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "819479010feb90051c5b1904113c1eb538c242653e0ad2d9e12f975d48f7cdce",
         "main.js": "bf3ec8646db2b1d8c3bc9cc1ac774dc530018401a6d60b979b6c92219c79cb50"
@@ -363,7 +363,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/taiquan",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "13c9b01f5ef990764164ba8d579f5b52e8af6ff34dcaf635b3ac75c68a2fc081",
         "main.js": "2774ae356e9cf8b0b561fe07ad501a3c898c6b9f56b1022574d0d2e18b8d3b13"
@@ -379,7 +379,7 @@
       "repo": "ctrol/ModuleBase",
       "tag": "main",
       "path": "GuoApp/source/yeguo",
-      "ref": "aaad5255a991e8cfd35241ae3e3d7a6a2611738a",
+      "ref": "dec05a1da108d8a9aec7bc32700c4de0bf9f51af",
       "sha256": {
         "manifest.json": "8d7c1e5d2e92dcc70f37310416b1320ce595f3dba1830eef570bf665e2c934e6",
         "main.js": "12f676e06f4ba4911a76e8780c62692d7259124bb6a03c6fa7ddfdcbae4c6a93"

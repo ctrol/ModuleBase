@@ -218,22 +218,62 @@ function cacheCookieKey(base, name) {
   return name + ":" + hostName(base);
 }
 
-function persistCookies(base, updates) {
-  for (var name in updates) {
-    if (name.indexOf("__cdn_") !== 0) continue;
-    if (updates[name]) host.cacheSet(cacheCookieKey(base, name), updates[name], 1500000);
-    else host.cacheSet(cacheCookieKey(base, name), null, 0);
-  }
+// 完整 Cookie 罐：浏览器会话会长期携带站点下发的全部 Cookie（含解析限流会话标识），
+// App 之前只保留 __cdn_pow/__cdn_verified，每次解析都像新访客，容易被按会话限流。
+function jarKey(base) {
+  return "cookies:" + hostName(base);
 }
 
-function loadCookies(base) {
+function loadAllCookies(base) {
   var jar = {};
+  try {
+    var raw = host.cacheGet(jarKey(base));
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      for (var name in parsed) {
+        if (parsed[name]) jar[name] = parsed[name];
+      }
+    }
+  } catch (e) {}
+  // 兼容旧版本按名缓存的反爬 Cookie
   var names = ["__cdn_pow", "__cdn_verified"];
   for (var i = 0; i < names.length; i++) {
     var value = host.cacheGet(cacheCookieKey(base, names[i]));
     if (value) jar[names[i]] = value;
   }
   return jar;
+}
+
+function persistCookies(base, updates) {
+  var jar = loadAllCookies(base);
+  var changed = false;
+  for (var name in updates) {
+    if (updates[name] === null || updates[name] === "") {
+      if (jar[name] !== undefined) { delete jar[name]; changed = true; }
+      if (name.indexOf("__cdn_") === 0) host.cacheSet(cacheCookieKey(base, name), null, 0);
+    } else {
+      jar[name] = updates[name];
+      changed = true;
+      if (name.indexOf("__cdn_") === 0) host.cacheSet(cacheCookieKey(base, name), updates[name], 1500000);
+    }
+  }
+  if (changed) {
+    try { host.cacheSet(jarKey(base), JSON.stringify(jar), 21600000); } catch (e) {}
+  }
+}
+
+function loadCookies(base) {
+  return loadAllCookies(base);
+}
+
+// 清空该域名的普通会话 Cookie（保留反爬 PoW），下一次请求相当于换一个新会话
+function resetSessionCookies(base) {
+  var jar = loadAllCookies(base);
+  var cleaned = {};
+  for (var name in jar) {
+    if (name.indexOf("__cdn_") === 0) cleaned[name] = jar[name];
+  }
+  try { host.cacheSet(jarKey(base), JSON.stringify(cleaned), 21600000); } catch (e) {}
 }
 
 function requestFollowing(base, path, cookie, referer) {
@@ -518,7 +558,7 @@ function decodePlayerUrl(d) {
 }
 
 // encrypt = 3：播放页只给加密串，真正地址要经 yd 播放器页 + parse.php 换取
-function resolveEncrypt3(data, base, playPath) {
+function resolveEncrypt3(data, base, playPath, retried) {
   var query = "url=" + encodeURIComponent(data.url || "") +
     "&next=" + encodeURIComponent(data.link_next || "") +
     "&id=" + encodeURIComponent(data.id || "") +
@@ -555,6 +595,11 @@ function resolveEncrypt3(data, base, playPath) {
     return parsed.url;
   }
   if (isNoticeUrl(parsed && parsed.url)) {
+    // 提示视频大概率是按会话限流：清掉普通会话 Cookie 换新会话，再重试一次
+    if (!retried) {
+      resetSessionCookies(base);
+      return resolveEncrypt3(data, base, playPath, true);
+    }
     throw new Error("站点返回的是提示视频（解析次数受限），请稍后再试或换其他站源");
   }
   throw new Error("播放地址解析失败（HTTP " + (res.status || 0) + "）");

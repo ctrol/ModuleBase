@@ -1,8 +1,8 @@
 {
   "id": "libvio",
   "name": "LIBVIO",
-  "version": "1.0.8",
-  "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新（网盘专享、登录门禁与受限线路给出明确提示）",
+  "version": "1.0.9",
+  "description": "LIBVIO 影视站源，支持电影、剧集、番剧、综艺，自动应对浏览器验证、多线路回退与域名更新；完整保留站点会话 Cookie 降低解析限流概率，受限线路与网盘专享给出明确提示",
   "runtime": "js",
   "api": 2,
   "adult": false,
