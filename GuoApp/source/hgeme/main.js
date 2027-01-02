@@ -1607,7 +1607,7 @@ function expandTemplateRange(template, range) {
   const prefix = clean(template[0] == null ? "" : template[0]);
   const suffix = clean(template[1] == null ? "" : template[1]);
   const out = [];
-  for (let ep = start; ep <= end; ep++) out.push({ ep: ep, label: prefix + ep + suffix });
+  for (let ep = start; ep <= end; ep++) out.push({ ep: out.length + 1, label: prefix + ep + suffix });
   return out;
 }
 
@@ -1642,9 +1642,9 @@ function expandEpisodes(list) {
       continue;
     }
     if (isObject(raw)) {
-      const epRaw = raw.ep != null ? raw.ep : raw.episode != null ? raw.episode : raw.i;
-      const epNum = parseInt(epRaw, 10);
-      const ep = isFinite(epNum) && epNum > 0 ? epNum : i + 1;
+      // 播放页路由固定为 /py/{pid}/{index+1}，不取原始集号，避免对象里的 i/ep
+      // 是资源编号或从 0 开始导致请求到错误分集。
+      const ep = i + 1;
       const label = clean(raw.name || raw.title || raw.t || "") || ("第" + ep + "集");
       out.push({ ep: ep, label: label });
     }
@@ -1892,30 +1892,133 @@ function parseSourceId(raw) {
 
 // ---------------- 在线播放 ----------------
 
+function originOfUrl(raw) {
+  const match = String(raw || "").match(/^(https?):\/\/([^\/?#]+)/i);
+  if (!match) return "";
+  return match[1].toLowerCase() + "://" + match[2].toLowerCase();
+}
+
+function decodeMediaUrl(raw) {
+  let value = clean(String(raw == null ? "" : raw));
+  value = value
+    .replace(/\\u002[fF]/g, "/")
+    .replace(/\\u0026/g, "&")
+    .replace(/&amp;/gi, "&")
+    .replace(/\\\//g, "/");
+  if (value.indexOf("//") === 0) value = "https:" + value;
+  return value;
+}
+
+function mediaExtPattern() {
+  return /\.(?:m3u8|mp4|flv|ts|mkv|mov|webm|m4v|mp3|m4a|aac)(?:$|[?#])/i;
+}
+
+function findMediaUrlInText(text) {
+  const src = String(text || "");
+  const patterns = [
+    /https?:\/\/[^"'\\\s<>]+?\.m3u8(?:\?[^"'\\\s<>]*)?/i,
+    /https?:\/\/[^"'\\\s<>]+?\.mp4(?:\?[^"'\\\s<>]*)?/i,
+    /"url"\s*:\s*"([^"]+?\.(?:m3u8|mp4)[^"]*)"/i,
+  ];
+  for (let i = 0; i < patterns.length; i++) {
+    const match = patterns[i].exec(src);
+    if (!match) continue;
+    const value = decodeMediaUrl(match[1] || match[0]);
+    if (/^https?:\/\//i.test(value)) return value;
+  }
+  return "";
+}
+
+// 站点的 browser_pow / browser_verified 只用于通过页面防爬，不应跟随媒体请求
+// 发给视频 CDN，也避免 Cookie 头过长。
+function cookieForMedia(jar) {
+  const filtered = {};
+  const keys = Object.keys(jar || {});
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key === "browser_pow" || key === "browser_verified") continue;
+    if (jar[key] != null && jar[key] !== "") filtered[key] = jar[key];
+  }
+  return cookieHeader(filtered);
+}
+
 function resolveOnlinePlayer(ctx, pid, ep) {
   const path = "/py/" + encodeURIComponent(pid) + "/" + encodeURIComponent(String(ep));
-  const pageUrl = ctx.base + path;
+  const requestedPage = ctx.base + path;
   const response = request(ctx, path, {
     headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
     referer: ctx.base + "/",
   });
+  const responseUrl = response && typeof response.url === "string" && /^https?:\/\//i.test(response.url) ? response.url : "";
+  // 站点可能从裸域重定向到 www 域；页面地址、Referer 与凭据 Origin 必须使用
+  // 最终页面地址，否则媒体请求拿不到同站 Cookie。
+  const pageUrl = (responseUrl || requestedPage).split("#")[0];
   const html = bodyText(response);
   let player = extractObj(html, "player");
   let url = "";
   if (isObject(player)) {
-    url = player.url || player.playurl || player.playUrl || player.src || player.m3u8 || player.link || "";
+    url = player.url || player.playurl || player.playUrl || player.play_url || player.src || player.m3u8 || player.link || "";
   }
   if (!url) {
     const match = html.match(/_obj\.player\s*=\s*\{[\s\S]*?"url"\s*:\s*"([^"]+)"/);
     if (match) url = match[1];
   }
-  url = clean(String(url || "")).replace(/\\\//g, "/");
-  if (url.indexOf("//") === 0) url = "https:" + url;
-  else if (url.indexOf("/") === 0) url = ctx.base + url;
-  if (!/^https?:\/\//i.test(url)) throw new Error("播放页未返回可用的视频地址，可能需要登录或该线路已失效");
+  url = decodeMediaUrl(url);
   let referer = pageUrl;
   if (isObject(player) && typeof player.referer === "string" && /^https?:\/\//i.test(player.referer)) referer = player.referer;
-  return { url: url, referer: referer, cookie: cookieHeader(ctx.jar), origin: ctx.base };
+  const origin = originOfUrl(pageUrl);
+  if (url && url.indexOf("/") === 0 && url.indexOf("//") !== 0) {
+    url = origin + url;
+  }
+  if (!url || !mediaExtPattern().test(url)) {
+    // player.url 不是常见的直链媒体时，尝试从播放页里再找一次 m3u8/mp4 直链。
+    const candidate = findMediaUrlInText(html);
+    if (candidate) url = candidate;
+  }
+  if (!/^https?:\/\//i.test(url)) throw new Error("播放页未返回可用的视频地址，可能需要登录或该线路已失效");
+  return { url: url, referer: referer, cookie: cookieForMedia(ctx.jar), origin: origin };
+}
+
+function resolveOnlineMedia(ctx, pid, ep) {
+  const media = resolveOnlinePlayer(ctx, pid, ep);
+  const cleanPath = String(media.url || "").split("?")[0].split("#")[0];
+  if (!/\.m3u8$/i.test(cleanPath)) return media;
+  const root = (media.origin || ctx.base) + "/";
+  const full = { userAgent: UA, referer: media.referer, cookie: media.cookie || "", origin: media.origin || "" };
+  // 依次尝试播放页 Referer / 站点首页 Referer，以及带/不带同站 Cookie。
+  // 站点或 CDN 的防盗链策略不一致时，取第一个能拉到 M3U8 的组合。
+  const strategies = [
+    { referer: media.referer, credentials: full },
+    { referer: root, credentials: { userAgent: UA, referer: root, cookie: full.cookie, origin: full.origin } },
+    { referer: media.referer, credentials: { userAgent: UA, referer: media.referer } },
+    { referer: root, credentials: { userAgent: UA, referer: root } },
+  ];
+  let lastError = null;
+  for (let i = 0; i < strategies.length; i++) {
+    const strategy = strategies[i];
+    try {
+      const playlist = host.fetchPlaylist({
+        url: media.url,
+        referer: strategy.referer,
+        credentials: strategy.credentials,
+      });
+      if (playlist && typeof playlist.playlist === "string" && playlist.playlist.indexOf("#EXTM3U") >= 0) {
+        const resolved = {
+          url: playlist.url || media.url,
+          referer: strategy.referer,
+          credentials: strategy.credentials,
+          playlist: playlist.playlist,
+        };
+        if (playlist.durationMs > 0) resolved.durationMs = playlist.durationMs;
+        host.log("播放列表解析成功（策略 " + (i + 1) + "）");
+        return resolved;
+      }
+      lastError = new Error("站点返回的不是有效 M3U8");
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw new Error("播放列表加载失败：" + (lastError && lastError.message ? lastError.message : "站点未返回有效播放列表"));
 }
 
 // ---------------- 磁力获取 ----------------
@@ -2236,18 +2339,21 @@ module.exports = {
         pid = decodeURIComponent(pid);
       } catch (e) {}
       const media = sessionRun(function (ctx) {
-        return resolveOnlinePlayer(ctx, pid, ep);
+        return resolveOnlineMedia(ctx, pid, ep);
       });
-      return {
+      const resolved = {
         url: media.url,
         referer: media.referer,
-        credentials: {
+        credentials: media.credentials || {
           userAgent: UA,
           referer: media.referer,
           cookie: media.cookie || "",
           origin: media.origin || "",
         },
       };
+      if (media.playlist) resolved.playlist = media.playlist;
+      if (media.durationMs > 0) resolved.durationMs = media.durationMs;
+      return resolved;
     }
     if (/^https?:\/\//i.test(raw)) {
       return { url: raw, referer: "" };
