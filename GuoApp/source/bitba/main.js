@@ -138,15 +138,35 @@ function isChallenge(text) {
   return text.includes("正在加载") && text.includes("/hb") && text.includes("sessionStorage");
 }
 
+function apiFetchHeaders(userAgentValue, referer, origin, extra) {
+  const headers = {
+    "User-Agent": userAgentValue,
+    Referer: referer,
+    Origin: origin,
+    Accept: "application/json, text/plain, */*",
+    // 站点的防刷校验会区分浏览器 XHR 与整页导航；模块默认的导航头会被
+    // 判定为异常请求并返回 429 校验页，这里显式声明为同源 XHR 请求。
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Dest": "empty",
+  };
+  if (extra && typeof extra === "object") {
+    const keys = Object.keys(extra);
+    for (let i = 0; i < keys.length; i++) headers[keys[i]] = extra[keys[i]];
+  }
+  return headers;
+}
+
 let cookie = host.loadState("cookie") || "";
 
 function refreshCookie() {
   const response = host.fetch({
     url: baseUrl + "/hb",
     method: "POST",
-    headers: { Referer: baseUrl + "/", Origin: baseUrl, "User-Agent": userAgent },
+    headers: apiFetchHeaders(userAgent, baseUrl + "/", baseUrl),
     timeoutMs: 12000,
     limit: 4096,
+    anyStatus: true,
   });
   let found = "";
   for (const value of headerValues(response.headers, "Set-Cookie")) {
@@ -206,9 +226,10 @@ function refreshPcCookie() {
   const response = host.fetch({
     url: pcBaseUrl + "/hb",
     method: "POST",
-    headers: { Referer: pcBaseUrl + "/", Origin: pcBaseUrl, "User-Agent": pcUserAgent },
+    headers: apiFetchHeaders(pcUserAgent, pcBaseUrl + "/", pcBaseUrl),
     timeoutMs: 12000,
     limit: 4096,
+    anyStatus: true,
   });
   let found = "";
   for (const value of headerValues(response.headers, "Set-Cookie")) {
@@ -600,38 +621,63 @@ function accountCookieHeader(userCookie) {
 }
 
 function checkAccountCookie(userCookie) {
-  try {
-    const response = host.fetch({
-      url: pcBaseUrl + "/down/res",
-      method: "POST",
-      headers: {
-        "User-Agent": pcUserAgent,
-        Referer: pcBaseUrl + "/",
-        Origin: pcBaseUrl,
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json, text/plain, */*",
-        Cookie: accountCookieHeader(userCookie),
-      },
-      body: "did=1&hash=" + "0".repeat(40),
-      timeoutMs: 12000,
-      limit: 16 * 1024,
-      anyStatus: true,
-    });
-    const text = typeof response.body === "string" ? response.body : "";
-    let data = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (pcCookie === "") {
+      try {
+        refreshPcCookie();
+      } catch (refreshFailure) {}
+    }
     try {
-      data = JSON.parse(text);
-    } catch (parseFailure) {}
-    if (!data) {
+      const response = host.fetch({
+        url: pcBaseUrl + "/down/res",
+        method: "POST",
+        headers: apiFetchHeaders(pcUserAgent, pcBaseUrl + "/", pcBaseUrl, {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: accountCookieHeader(userCookie),
+        }),
+        body: "did=1&hash=" + "0".repeat(40),
+        timeoutMs: 12000,
+        limit: 16 * 1024,
+        anyStatus: true,
+      });
+      const text = typeof response.body === "string" ? response.body : "";
+      if (isChallenge(text)) {
+        if (attempt === 0) {
+          try {
+            refreshPcCookie();
+          } catch (refreshFailure) {}
+          continue;
+        }
+        return false;
+      }
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch (parseFailure) {}
+      if (!data) {
+        if (attempt === 0 && (response.status === 403 || response.status === 429)) {
+          try {
+            refreshPcCookie();
+          } catch (refreshFailure) {}
+          continue;
+        }
+        return false;
+      }
+      if (data.need_login || data.state === "login") {
+        return false;
+      }
+      return true;
+    } catch (failure) {
+      if (attempt === 0) {
+        try {
+          refreshPcCookie();
+        } catch (refreshFailure) {}
+        continue;
+      }
       return false;
     }
-    if (data.need_login || data.state === "login") {
-      return false;
-    }
-    return true;
-  } catch (failure) {
-    return false;
   }
+  return false;
 }
 
 function accountStatus() {
@@ -676,13 +722,9 @@ function accountLogin(input) {
   const response = host.fetch({
     url: pcBaseUrl + "/user/login_do",
     method: "POST",
-    headers: {
-      "User-Agent": pcUserAgent,
+    headers: apiFetchHeaders(pcUserAgent, pcBaseUrl + "/user/login", pcBaseUrl, {
       "Content-Type": "application/json",
-      Accept: "application/json, text/plain, */*",
-      Referer: pcBaseUrl + "/user/login",
-      Origin: pcBaseUrl,
-    },
+    }),
     body: JSON.stringify({ email_mobile: identifier, password, remember: true, cid: "", captcha: "" }),
     timeoutMs: 15000,
     limit: 64 * 1024,
@@ -721,6 +763,10 @@ function parseMagnetPayload(parsed) {
   if (magnet.indexOf("magnet:") === 0) {
     return { magnet };
   }
+  const hash = String(data.hash || data.infoHash || data.infohash || "").trim();
+  if (/^[0-9a-fA-F]{40}$/.test(hash)) {
+    return { magnet: "magnet:?xt=urn:btih:" + hash.toLowerCase() };
+  }
   const url = String(data.url || parsed.url || "").trim();
   if (/^https?:\/\//i.test(url)) {
     return { torrentUrl: url };
@@ -738,63 +784,82 @@ function parseJsonResponse(response) {
 }
 
 function requestMobileMagnet(did, n, userCookie) {
-  if (cookie === "") {
-    refreshCookie();
+  let lastChallenge = false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (cookie === "") {
+      refreshCookie();
+    }
+    const response = host.fetch({
+      url: baseUrl + "/down/magnet",
+      method: "POST",
+      headers: apiFetchHeaders(userAgent, baseUrl + "/down/" + did + "/" + n + ".html", baseUrl, {
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        Cookie: (cookie ? cookie + "; " : "") + "bt_user_id=" + userCookie,
+      }),
+      body: "did=" + encodeURIComponent(did) + "&n=" + encodeURIComponent(String(n)) + "&buyable=1",
+      timeoutMs: 15000,
+      limit: 64 * 1024,
+      anyStatus: true,
+    });
+    const text = typeof response.body === "string" ? response.body : "";
+    if (isChallenge(text)) {
+      lastChallenge = true;
+      if (attempt === 0) {
+        refreshCookie();
+        continue;
+      }
+      return { challenge: true };
+    }
+    const data = parseJsonResponse(response);
+    if (!data) {
+      if (attempt === 0 && (response.status === 403 || response.status === 429)) {
+        refreshCookie();
+        continue;
+      }
+      return { error: "BiT吧移动接口返回异常（HTTP " + (response.status || 0) + "）" };
+    }
+    return parseMagnetPayload(data);
   }
-  const response = host.fetch({
-    url: baseUrl + "/down/magnet",
-    method: "POST",
-    headers: {
-      "User-Agent": userAgent,
-      Referer: baseUrl + "/down/" + did + "/" + n + ".html",
-      Origin: baseUrl,
-      "X-Requested-With": "XMLHttpRequest",
-      Accept: "application/json, text/plain, */*",
-      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      Cookie: cookie + "; bt_user_id=" + userCookie,
-    },
-    body: "did=" + encodeURIComponent(did) + "&n=" + encodeURIComponent(String(n)) + "&buyable=1",
-    timeoutMs: 15000,
-    limit: 64 * 1024,
-    anyStatus: true,
-  });
-  const text = typeof response.body === "string" ? response.body : "";
-  if (isChallenge(text)) {
-    return { challenge: true };
-  }
-  const data = parseJsonResponse(response);
-  if (!data) {
-    return { error: "BiT吧移动接口返回异常（HTTP " + (response.status || 0) + "）" };
-  }
-  return parseMagnetPayload(data);
+  return lastChallenge ? { challenge: true } : { error: "BiT吧获取磁力失败，请稍后重试" };
 }
 
 function requestPcMagnet(did, rid, userCookie) {
-  const response = host.fetch({
-    url: pcBaseUrl + "/down/res",
-    method: "POST",
-    headers: {
-      "User-Agent": pcUserAgent,
-      Referer: pcBaseUrl + "/down/" + did + "/" + rid + ".html",
-      Origin: pcBaseUrl,
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json, text/plain, */*",
-      Cookie: "bt_user_id=" + userCookie,
-    },
-    body: "did=" + encodeURIComponent(did) + "&hash=" + encodeURIComponent(rid),
-    timeoutMs: 15000,
-    limit: 64 * 1024,
-    anyStatus: true,
-  });
-  const text = typeof response.body === "string" ? response.body : "";
-  const data = parseJsonResponse(response);
-  if (!data) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (pcCookie === "") {
+      refreshPcCookie();
+    }
+    const response = host.fetch({
+      url: pcBaseUrl + "/down/res",
+      method: "POST",
+      headers: apiFetchHeaders(pcUserAgent, pcBaseUrl + "/down/" + did + "/" + rid + ".html", pcBaseUrl, {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: accountCookieHeader(userCookie),
+      }),
+      body: "did=" + encodeURIComponent(did) + "&hash=" + encodeURIComponent(rid),
+      timeoutMs: 15000,
+      limit: 64 * 1024,
+      anyStatus: true,
+    });
+    const text = typeof response.body === "string" ? response.body : "";
     if (isChallenge(text)) {
+      if (attempt === 0) {
+        refreshPcCookie();
+        continue;
+      }
       return { error: "BiT吧要求验证，请稍后重试" };
     }
-    return { error: "BiT吧返回资源异常（HTTP " + (response.status || 0) + "）" };
+    const data = parseJsonResponse(response);
+    if (!data) {
+      if (attempt === 0 && (response.status === 403 || response.status === 429)) {
+        refreshPcCookie();
+        continue;
+      }
+      return { error: "BiT吧返回资源异常（HTTP " + (response.status || 0) + "）" };
+    }
+    return parseMagnetPayload(data);
   }
-  return parseMagnetPayload(data);
+  return { error: "BiT吧要求验证，请稍后重试" };
 }
 
 function fetchTorrentResource(did, rid, n) {
@@ -812,7 +877,7 @@ function fetchTorrentResource(did, rid, n) {
   } catch (mobileFailure) {
     failure = mobileFailure;
   }
-  // 移动站未返回磁力时改用桌面接口兜底（桌面接口不需要验证 Cookie）
+  // 移动站未返回磁力时改用桌面接口兜底
   try {
     const result = requestPcMagnet(did, rid, account.cookie);
     if (result.magnet) return { magnet: result.magnet };

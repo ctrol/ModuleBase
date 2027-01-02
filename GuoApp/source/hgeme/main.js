@@ -1894,6 +1894,7 @@ function parseSourceId(raw) {
 
 function resolveOnlinePlayer(ctx, pid, ep) {
   const path = "/py/" + encodeURIComponent(pid) + "/" + encodeURIComponent(String(ep));
+  const pageUrl = ctx.base + path;
   const response = request(ctx, path, {
     headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
     referer: ctx.base + "/",
@@ -1912,9 +1913,9 @@ function resolveOnlinePlayer(ctx, pid, ep) {
   if (url.indexOf("//") === 0) url = "https:" + url;
   else if (url.indexOf("/") === 0) url = ctx.base + url;
   if (!/^https?:\/\//i.test(url)) throw new Error("播放页未返回可用的视频地址，可能需要登录或该线路已失效");
-  let referer = ctx.base + "/";
+  let referer = pageUrl;
   if (isObject(player) && typeof player.referer === "string" && /^https?:\/\//i.test(player.referer)) referer = player.referer;
-  return { url: url, referer: referer };
+  return { url: url, referer: referer, cookie: cookieHeader(ctx.jar), origin: ctx.base };
 }
 
 // ---------------- 磁力获取 ----------------
@@ -2168,6 +2169,9 @@ module.exports = {
       const magnetChapters = parseMagnetChapters(resources, dir, id, canonicalSourceId);
       const onlineChapters = parseOnlineChapters(resources, canonicalSourceId);
       const chapters = magnetChapters.concat(onlineChapters);
+      // 磁力与多条在线线路都从第 1 集编号，统一改成全局唯一序号，避免
+      // 播放进度串集、列表 key 冲突和预开/连播选错分集。
+      for (let ci = 0; ci < chapters.length; ci++) chapters[ci].currentEpisode = ci + 1;
       if (!chapters.length) {
         if (resources && resources.panlist && (Array.isArray(resources.panlist.url) ? resources.panlist.url.length > 0 : true)) {
           throw new Error("该影片目前只有网盘分享，暂不支持直接播放");
@@ -2237,7 +2241,12 @@ module.exports = {
       return {
         url: media.url,
         referer: media.referer,
-        credentials: { userAgent: UA, referer: media.referer },
+        credentials: {
+          userAgent: UA,
+          referer: media.referer,
+          cookie: media.cookie || "",
+          origin: media.origin || "",
+        },
       };
     }
     if (/^https?:\/\//i.test(raw)) {

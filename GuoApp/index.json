@@ -19,7 +19,7 @@
     {
       "id": "bitba",
       "name": "BiT吧",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "description": "电影 · 剧集 · 动漫 · 磁力/种子（移动版解析与磁力获取，登录后可用，含做种数、清晰度筛选排序）",
       "api": 3,
       "adult": false,
@@ -27,8 +27,8 @@
       "tag": "main",
       "path": "GuoApp/source/bitba",
       "sha256": {
-        "manifest.json": "4c5a88c9c11b26fb6fc45170cae6f95fb9483256288118f449f496c735d968b3",
-        "main.js": "63c68dc5ad3339cddc9371caedac77c8bdabd5e8b195af42dde7b82c88ad72e4"
+        "manifest.json": "e0c2862f509524567f2f73820e67a385764eba22ee589697876c9b84274d26c0",
+        "main.js": "4ee7799091da53bbdadd7bc663089f2f4e9fddca314532422312966df78a8331"
       }
     },
     {
@@ -139,7 +139,7 @@
     {
       "id": "hgeme",
       "name": "观影小站",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "观影小站（观影/HGE）多域名影视站：需登录后使用，支持电影/剧集/动漫分类、搜索、详情；磁力资源含做种数/下载数/清晰度/语言/文件大小并支持 BT 直接播放，同时提供多线路在线播放；自动从挂了.com 发布页发现新域名",
       "api": 3,
       "adult": false,
@@ -147,8 +147,8 @@
       "tag": "main",
       "path": "GuoApp/source/hgeme",
       "sha256": {
-        "manifest.json": "ef53feb17c7518aa15276e1e285fc3bfa91a765daf14bc91dafae1778b61dd81",
-        "main.js": "e3c4a8e915fec4fb3e262e2b6874dc83ef9c22727e815a62c0b8c7267545e951"
+        "manifest.json": "11bf22788b362d9beb9c16fbca5a76d01dbf5988ba10e5423045593375a26538",
+        "main.js": "6b9c92fdcd64fdfeafd08cfbe6624660965f493dd429a6ab8ab9bc78b1c0e22f"
       }
     },
     {
